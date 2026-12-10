@@ -11,7 +11,7 @@
 //   desktopInfo() -> Promise<{ disk: { free, total }, linked: { count, bytes } }> (Mac app only, else null)
 import { h, icon, button, toast } from './dom.js';
 import { storageBreakdown, biggestFiles, unusedMedia, fmtBytes, GROUP_LABEL } from './medialight.js';
-import { storageLevel } from './projectlib.js';
+import { meterFor } from './storagemeter.js';
 import { LINK_CHOICES, linkChoice, setLinkChoice } from './desktop.js';
 import { nativeWhisperBlock } from './ai/panel-nativewhisper.js';
 
@@ -71,7 +71,7 @@ export async function measureStorage(deps) {
   return {
     usage,
     quota,
-    level: storageLevel(usage, quota),
+    level: meterFor({ usage, quota, disk: desk && desk.disk }), // Mac app: the real disk; a browser: the browser's own limit, named as such
     persisted,
     groups: storageBreakdown(recs, { models: models + ((desk && desk.nativeModelsBytes) || 0), projects, usage }), // whisper.cpp models (Mac app) sit in the app's folder, not in browser storage
     biggest: biggestFiles(recs, 5).map((f) => ({ ...f, used: used.has(f.id) })),
@@ -163,7 +163,8 @@ export function storagePanel(deps, { open = false } = {}) {
     const parts = [
       bar(level.pct, level.warn),
       data.desktop ? desktopBlock(data.desktop, native) : null,
-      level.warn ? h('p', { class: 'storage-warn small', role: 'alert' }, `This browser is ${level.pct != null ? `${Math.round(level.pct * 100)} %` : 'almost'} full. When it is full, new files and edits are not saved. Back up, then clean up below.`) : null,
+      level.note ? h('p', { class: 'small muted storage-note', 'data-storage-note': '' }, level.note) : null,
+      level.warn && level.source === 'browser' ? h('p', { class: 'storage-warn small', role: 'alert' }, `This browser is ${level.pct != null ? `${Math.round(level.pct * 100)} %` : 'almost'} full. When it is full, new files and edits are not saved. Back up, then clean up below.`) : level.warn ? h('p', { class: 'storage-warn small', role: 'alert' }, 'The disk is almost full. Free some space, or move big files to another drive.') : null,
       h(
         'p',
         { class: 'small storage-persist' },

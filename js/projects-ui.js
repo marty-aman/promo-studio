@@ -3,7 +3,9 @@
 // download one or all, import, and how full the browser's storage is. On a phone it is a bottom sheet.
 // Each studio passes an adapter (see openProjects); the dialog itself holds no project data.
 import { h, icon, button, iconButton, toast } from './dom.js';
-import { findProjects, SORTS, storageLevel } from './projectlib.js';
+import { findProjects, SORTS } from './projectlib.js';
+import { meterFor } from './storagemeter.js';
+import { desktop } from './desktop.js';
 import { backupLine, deletedBox } from './projects-extras.js';
 import { storageEstimate } from './projectstore.js';
 import { guardDialog } from './closeable.js';
@@ -212,9 +214,9 @@ export function openProjects(adapter) {
         meter,
       ].filter(Boolean),
     );
-    storageEstimate().then(({ usage, quota }) => {
-      const s = storageLevel(usage, quota);
-      meter.textContent = `Browser storage: ${s.text}`;
+    Promise.all([storageEstimate(), desktop ? desktop.info().catch(() => null) : null]).then(([{ usage, quota }, info]) => {
+      const s = meterFor({ usage, quota, disk: info && info.disk }); // Mac app: the disk; a browser: its limit, named as the browser's
+      meter.textContent = s.source === 'disk' ? s.text : `Browser storage: ${s.text}. This limit is the browser’s, not Promo Studio’s.`;
       meter.classList.toggle('warn', s.warn);
     });
   }
