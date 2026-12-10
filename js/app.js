@@ -15,6 +15,8 @@ import { splitItem, splitClipAt, duplicateItem, copyItem, pasteItem, safeRect, m
 import { liveGroup, inGroup, rowOf, allItems, planMove, applyMove, deleteGroup, copyGroup, pasteGroup, duplicateGroup } from './multimove.js';
 import { toggleOff, isOff, canTurnOff, OFF_KEY } from './itemoff.js';
 import { createSongLink } from './panel-songlink.js';
+import { createSongImport } from './panel-songimport.js';
+import { songImportGroups } from './songimport.js';
 import { linkSong, removeSoundtrack, showSoundtrack, soundtrackHidden } from './songlink.js';
 import { makeProjectFile, parseProjectFile, projectFileName, pushRecent, hasContent } from './projectfile.js';
 import { createVideoProjects } from './projects-video.js';
@@ -152,6 +154,9 @@ const songLink = createSongLink({
   pick: (id, o) => ui.pickSong(id, o),
   setSoundtrack: (on) => ui.setSoundtrack(on),
 });
+// "Import from song": the song's files on demand, each one added at the playhead (ui.importFromSong below)
+const songImport = createSongImport({ groups: () => ui.songImportGroups(), run: (item, a) => ui.importFromSong(item, a), openSong: () => songLink.open() });
+songLink.slot.append(button('Import from this song…', () => (songLink.close(), songImport.open()), { iconName: 'download', variant: 'sm' }));
 const exportBtn = button('Export', () => ui.openTab('export'), { iconName: 'download', variant: 'primary' });
 // the Panes menu (all workspaces): hide or show the side panes, focus mode (F), the default layout
 const panesBtn = initPanes({ mode: () => mode, focusHosts: [stage] });
@@ -161,7 +166,7 @@ const header = h(
   h('div', { class: 'brand' }, icon('disc', 22), h('span', {}, 'Band Manager')),
   modeSwitch,
   nowOn,
-  studioOnly(nameInput, artistSel, songLink.el, aspectSel, undoBtn, redoBtn, saveState, relinkButton('studio')),
+  studioOnly(nameInput, artistSel, songLink.el, songImport.el, aspectSel, undoBtn, redoBtn, saveState, relinkButton('studio')),
   h('div', { class: 'spacer' }),
   panesBtn,
   studioOnly(
@@ -1873,6 +1878,69 @@ ui.setSoundtrack = (on) => {
     if (how === 'hidden') toast('Soundtrack hidden. Lyrics, charts and beats stay where they are; tick “Use as soundtrack” to bring it back.');
   }
   ui.refreshPanels(true);
+};
+/** The files of the song you are working on, for the Import from song menu (listed when it opens; nothing is read). */
+ui.songImportGroups = () => {
+  const sc = ui.songContext();
+  const song = sc && sc.song;
+  if (!song) return { song: null, groups: [] };
+  const info = (id) => {
+    const m = id && media.peek(id);
+    return m ? { id: m.id, name: m.name, kind: m.kind, duration: m.duration || 0, thumb: m.thumb || null, title: m.title || '' } : null;
+  };
+  const key = (t) => String(t || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  const midis = media.all().filter((r) => r.kind === 'midi' && key(song.title).length >= 3 && key(r.name).includes(key(song.title)));
+  return { song, groups: songImportGroups(song, { info, midis, coverId: songCoverOf(song) || '', lyrics: songLyricsPlan(song) }) };
+};
+/** The song's lyrics into the edit: timed lyrics replace the lines (they are timed on the song), plain text goes in at the playhead. */
+function importSongLyrics(song, mode) {
+  store.update((d) => {
+    const had = d.lyrics.length;
+    const from = d.song ? d.song.mediaId : null;
+    if (mode === 'timed') {
+      d.lyrics = lyricsFromTiming(song.lyricTiming);
+      d.lyricsFrom = { mediaId: from, source: 'timing', title: song.title, timed: true };
+      d.lyricsTimed = markTimed(d.lyricsTimed, 'song', song.lyricTiming.savedAt);
+    } else {
+      d.lyrics = [...d.lyrics, ...linesFromText(song.lyrics, +timelineToSong(engine.t, d.song).toFixed(2), 2.5)];
+      if (!had) {
+        d.lyricsFrom = { mediaId: from, source: 'manager', title: song.title };
+        d.lyricsTimed = null;
+      }
+    }
+  });
+  toast(mode === 'timed' ? `Timed lyrics for “${song.title}” are on the timeline.` : `Lyrics for “${song.title}” added at the playhead. Tap along to time them.`);
+  ui.openTab('lyrics');
+}
+/**
+ * One thing from the Import from song menu: `item` and `a` are an item and one of its actions (songimport.js). It uses the
+ * same code as the From your songs list (sendToEdit), is one undo step and leaves the new layer, clip, audio or line selected.
+ */
+ui.importFromSong = (item, a) => {
+  const p0 = store.get();
+  const ids = (list) => new Set((list || []).map((x) => x.id));
+  const before = { clips: ids(p0.clips), layers: ids(p0.layers), audio: ids(p0.audioTracks), lyrics: ids(p0.lyrics) };
+  if (a.how === 'lyrics') {
+    const sc = ui.songContext();
+    if (sc && sc.song) importSongLyrics(sc.song, item.lyrics);
+  } else {
+    const rec = media.get(item.mediaId);
+    if (!rec) return toast('That file is no longer in the library.', 'error');
+    if (a.how === 'midi') panels.actions.useMidi(rec);
+    else if (a.how === 'cover') panels.actions.useCover(rec);
+    else sendToEdit(rec, a.how);
+  }
+  const p = store.get();
+  const fresh = (list, seen) => (list || []).find((x) => !seen.has(x.id));
+  const L = fresh(p.layers, before.layers);
+  const C = fresh(p.clips, before.clips);
+  const A = fresh(p.audioTracks, before.audio);
+  const Y = fresh(p.lyrics, before.lyrics);
+  if (L) ui.select({ type: 'layer', id: L.id });
+  else if (C) ui.select({ type: 'clip', id: C.id });
+  else if (A) ui.select({ type: 'audio', id: A.id });
+  else if (Y) ui.select({ type: 'lyric', id: Y.id });
+  else if (a.how === 'cover') ui.select({ type: 'endcard' });
 };
 /** Write a tempo into the song's BPM box (Songs & releases); false when the edit isn't one of your songs. */
 ui.saveSongBpm = (bpm) => {
