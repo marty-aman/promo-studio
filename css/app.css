@@ -1979,3 +1979,33 @@ body.touch .tl-legend .lg-fx { height: 32px; padding: 0 10px; }
 .tpl-info { min-width: 0; }
 .tpl-opts .btn { white-space: normal; text-align: left; }
 .tpl-opts .row { flex-wrap: wrap; }
+
+/* several export ranges: coloured bands on the ruler (timeline-ranges.js) and their list in the Export tab (panel-multirange.js) */
+.tl-ruler.range-pick { cursor: crosshair; box-shadow: inset 0 0 0 1px #4cc2ff; }
+.tl-mr { position: absolute; height: 8px; box-sizing: border-box; background: color-mix(in srgb, var(--mr) 55%, transparent); border: 1px solid var(--mr); border-radius: 2px; z-index: 3; cursor: grab; min-width: 3px; }
+.tl-mr.off { opacity: 0.4; border-style: dashed; }
+.tl-mr.sel { height: 10px; background: color-mix(in srgb, var(--mr) 80%, transparent); box-shadow: 0 0 0 1px #fff; z-index: 5; }
+.tl-mr.ghost { pointer-events: none; border-style: dashed; }
+.tl-mr span { position: absolute; left: 2px; top: -1px; font-size: 7px; line-height: 8px; font-weight: 700; color: #04202e; pointer-events: none; }
+.tl-mr .mr-h { position: absolute; top: -6px; bottom: -6px; width: 8px; cursor: ew-resize; }
+.tl-mr .mr-h.l { left: -4px; }
+.tl-mr .mr-h.r { right: -4px; }
+body.touch .tl-mr { height: 12px; }
+body.touch .tl-mr.sel { height: 14px; }
+body.touch .tl-mr .mr-h { width: 22px; top: -14px; bottom: -14px; }
+body.touch .tl-mr .mr-h.l { left: -11px; }
+body.touch .tl-mr .mr-h.r { right: -11px; }
+body.touch .tl-ruler.range-pick { touch-action: none; }
+.mr-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.mr-item { border: 1px solid var(--border); border-left: 4px solid var(--mr, #4cc2ff); border-radius: 6px; padding: 6px 8px; display: grid; gap: 6px; min-width: 0; }
+.mr-item.sel { background: var(--panel-2); box-shadow: 0 0 0 1px var(--mr, #4cc2ff); }
+.mr-item.off { opacity: 0.6; }
+.mr-item .mr-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.mr-item .mr-head input[type=text].mr-label { flex: 1 1 110px; min-width: 0; }
+.mr-item .mr-times { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
+.mr-item .mr-opts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
+.mr-item .mr-bad { color: var(--danger, #ff6b6b); font-size: 12px; }
+.mr-item input, .mr-item select { min-width: 0; max-width: 100%; }
+.mr-fill { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
+.mr-files { margin: 6px 0; padding-left: 18px; font-size: 12px; }
+.btn.flip svg, button.flip svg { transform: rotate(180deg); }

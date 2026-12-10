@@ -6,6 +6,7 @@ import { OFF_KEY, isOff } from './itemoff.js';
 import { h, icon, toast } from './dom.js';
 import { kfTarget } from './panel-kf.js';
 import { resolveRange, setRangeSide, toFrame, MIN_RANGE } from './exportrange.js';
+import { rangeBands, rangeDown, rangeMove, rangeUp } from './timeline-ranges.js';
 import { allKeys, moveKey, removeKey, EASES, KEY_EPS, snapToBeat, propInfo } from './keyframes.js';
 import { markTimed } from './manager/lyrictiming.js';
 import { qualityMarks } from './panel-quality.js';
@@ -321,6 +322,8 @@ export function createTimeline({ root, store, engine, ui }) {
     const rg = resolveRange(p);
     if (p.exportRange && p.exportRange.start != null) ruler.append(h('div', { class: 'tl-range-mark in', style: { left: `${rg.start * s}px` }, dataset: { op: 'range-in' }, title: 'Export starts here. Drag to move it', role: 'img', 'aria-label': `Export start ${formatTime(rg.start)}` }, h('span', {}, 'In')));
     if (p.exportRange && p.exportRange.end != null) ruler.append(h('div', { class: 'tl-range-mark out', style: { left: `${rg.end * s}px` }, dataset: { op: 'range-out' }, title: 'Export ends here. Drag to move it', role: 'img', 'aria-label': `Export end ${formatTime(rg.end)}` }, h('span', {}, 'Out')));
+    ruler.append(...rangeBands(p, s, ui)); // the several export ranges (multirange.js)
+    ruler.classList.toggle('range-pick', !!ui.rangePick);
     content.append(ruler);
     if (rg.start > 0) content.append(h('div', { class: 'tl-range-dim', style: { left: '0px', width: `${rg.start * s}px` } }));
     if (rg.end < total) content.append(h('div', { class: 'tl-range-dim', style: { left: `${rg.end * s}px`, width: `${(total - rg.end) * s}px` } }));
@@ -897,6 +900,11 @@ export function createTimeline({ root, store, engine, ui }) {
       /* capture is a nicety; drags still work without it */
     }
 
+    const mrd = rangeDown(e, p, t0, ui);
+    if (mrd) {
+      drag = mrd;
+      return;
+    }
     const rop = e.target.closest && e.target.closest('[data-op^="range-"]');
     if (rop) {
       const side = rop.dataset.op === 'range-in' ? 'start' : 'end';
@@ -1042,7 +1050,9 @@ export function createTimeline({ root, store, engine, ui }) {
     const key = `drag:${drag.op}:${drag.id}${drag.serial ? `:${drag.serial}` : ''}`;
     const p = store.get();
 
-    if (drag.op === 'range') {
+    if (drag.op === 'mrange') {
+      rangeMove(drag, x2t(e.clientX), { p, store, ui, snapT, render });
+    } else if (drag.op === 'range') {
       // snaps like clips (edges, the playhead, beats); the other flag keeps MIN_RANGE away, the edit's ends hold it in
       const cur = resolveRange(p);
       const lo = drag.side === 'start' ? 0 : cur.start + MIN_RANGE;
@@ -1195,6 +1205,7 @@ export function createTimeline({ root, store, engine, ui }) {
     } catch {
       /* not captured */
     }
+    if (rangeUp(d0, e, { store, engine, ui, refresh: () => (render(), ui.refreshPanels(true)) })) return;
     if (d0.op === 'pan') {
       if (!d0.moved && e.type === 'pointerup') {
         engine.seek(Math.max(0, d0.t0));
