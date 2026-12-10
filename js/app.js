@@ -13,7 +13,7 @@ import { toggleOff, isOff, canTurnOff, OFF_KEY } from './itemoff.js';
 import { makeProjectFile, parseProjectFile, projectFileName, pushRecent, hasContent } from './projectfile.js';
 import { createVideoProjects } from './projects-video.js';
 import { readProjects } from './projectlib.js';
-import { media, restoreMedia, restoreMissing, fileKind, addMedia, kindOf, ensureLoaded, ensureMany, idsIn, releaseUnused, removeFiles } from './media.js';
+import { media, restoreMedia, restoreMissing, fileKind, addMedia, kindOf, ensureLoaded, ensureMany, idsIn, releaseUnused, removeFiles, videoWaveform } from './media.js';
 import { biggestFiles } from './medialight.js';
 import { storagePanel } from './storagepanel.js';
 import { projectStore } from './projectstore.js';
@@ -43,6 +43,7 @@ import { requestDetect } from './manager/page-sections.js';
 import { addPhotos as addArtistPhotos } from './manager/photos.js';
 import { makeLayer, makeOverlayClip, setSongTabs } from './panel-layers.js';
 import { studioSongFiles, studioSongContext, addStems, addTabs } from './manager/files.js';
+import { songAudioId, songAudioChoice, followSongSource, mappingOf, clipForPlaythrough, playthroughsOf } from './playthrough.js';
 import { applyTheme, themeById } from './themes.js';
 import { loadSettings } from './state.js';
 import { initPanes, panes, paneX } from './panes-ui.js';
@@ -1260,6 +1261,31 @@ manager = createManager({
     mediaBlob: (id) => media.blob(id),
     /** True when the library has the file (opened or not: a file not open yet is not missing). */
     hasMedia: (id) => media.has(id),
+    /**
+     * A file's waveform and sound analysis for the comparison view, opening it when needed (a video's sound is
+     * decoded once in the background): { url, duration, peaks, perSec, envelope, envRate, noAudio } or null.
+     */
+    async mediaWave(id) {
+      const r = await ensureLoaded(id);
+      if (!r) return null;
+      if (r.kind === 'video') await new Promise((done) => videoWaveform(r, done) !== 'pending' && done());
+      return { url: r.url || null, duration: r.duration || 0, peaks: r.peaks || null, perSec: r.peaksPerSec || 50, envelope: r.envelope || null, envRate: r.envRate || 100, noAudio: !!r.noAudio };
+    },
+    /** The Manager changed which sound is a song's (its song file or a playthrough's): the edit of that song follows. */
+    followSongSound(songId) {
+      const p = store.get();
+      const s = manager.store.get().songs.find((x) => x.id === songId);
+      if (!s || p.managerSongId !== songId || !p.song) return;
+      const to = followSongSource(p.song, s, songAudioChoice(s, (id) => media.has(id)));
+      const rec = to && media.get(to);
+      if (!rec) return;
+      store.update((d) => {
+        d.song.mediaId = rec.id;
+        if (d.beats && !d.beats.source) d.beats = null; // a tempo found in the old sound is found again in the new one
+      });
+      if (rec.kind === 'video') videoWaveform(rec, () => ui.refreshPanels(true));
+      toast(`The edit now plays ${rec.kind === 'video' ? 'the playthrough’s own sound' : 'the song file'} as the song.`);
+    },
     /** Resolves a playable address for the file, opening it when needed (null when it is missing). */
     mediaUrl: (id) => ensureLoaded(id).then((r) => (r && r.url) || null),
     /** Details for lists and pages. Does not open the file: `url` is null until it is open (photos give their thumbnail). */
@@ -1336,7 +1362,8 @@ manager = createManager({
     /** opts.askPart: then ask which part of the song the video is of (Make a promo). */
     openPromo(song, opts = {}) {
       const p = store.get();
-      const rec = song.audioId && media.get(song.audioId);
+      const soundId = songAudioId(song, (id) => media.has(id));
+      const rec = soundId && media.get(soundId);
       const plan = songLyricsPlan(song);
       const timed = plan.kind === 'timed';
       const parts = ['title', (song.lyrics.trim() || timed) && 'lyrics', rec && 'song file'].filter(Boolean);
@@ -1744,7 +1771,8 @@ ui.useSongDate = () => {
 ui.chooseSong = (songId) => {
   const m = manager.store.get();
   const s = m.songs.find((x) => x.id === songId);
-  const rec = s && s.audioId && media.get(s.audioId);
+  const soundId = s && songAudioId(s, (id) => media.has(id));
+  const rec = soundId && media.get(soundId);
   if (!rec) return;
   store.update((d) => {
     d.managerSongId = s.id;
@@ -1794,7 +1822,8 @@ ui.songTemplateContext = () => {
   const m = manager.store.get();
   const s = sc.song;
   const p = store.get();
-  const audio = (s.audioId && media.peek(s.audioId)) || (p.song && media.peek(p.song.mediaId)) || null;
+  const soundId = songAudioId(s, (id) => !!media.peek(id));
+  const audio = (soundId && media.peek(soundId)) || (p.song && media.peek(p.song.mediaId)) || null;
   if (audio && audio.envelope && !beatsFor.has(audio.id)) beatsFor.set(audio.id, detectBeats(audio.envelope, audio.envRate || 100));
   const f = s.files || {};
   const vrec = f.video && media.peek(f.video.mediaId);
@@ -1946,7 +1975,7 @@ function linkedSong() {
 /** The Manager song for a song file: the edit's linked song when it uses that file, else by file or title. */
 function songForFile(rec) {
   const link = linkedSong();
-  if (link && link.song.audioId === rec.id) return link.song;
+  if (link && (link.song.audioId === rec.id || songAudioId(link.song, (id) => media.has(id)) === rec.id)) return link.song;
   return findSong(manager.store.get().songs, rec);
 }
 let timingConflict = ''; // the song whose saved timing differs from the edit's (only "Replace" saves over it)
@@ -2010,6 +2039,17 @@ store.subscribe((p, meta) => {
   timingTimer = setTimeout(() => saveTimingToSong({ auto: true }), 800);
 });
 
+// A song that is a video (a playthrough used as the song, or opened in a saved edit): read its sound in the background
+// so the waveform, tempo, hook and lyric timing have it.
+let videoSongSeen = '';
+store.subscribe((p) => {
+  const id = (p.song && p.song.mediaId) || '';
+  if (id === videoSongSeen) return;
+  videoSongSeen = id;
+  const r = id && media.peek(id);
+  if (r && r.kind === 'video' && !r.peaks) ensureLoaded(id).then((rr) => rr && videoWaveform(rr, () => ui.refreshPanels(true)));
+});
+
 // ------------------------------------------------------------ music video and Guitar Pro sync kept on the song
 // Lining up the song's music video (Sound sync, nudges, Line it up by listening, trimming its in-point) or one of the
 // song's Guitar Pro files (Auto-sync, Put bar at the playhead, nudges, speed, dragging the layer) saves it on the song
@@ -2025,7 +2065,7 @@ addEventListener('pointercancel', () => (pointerHeld = false), true);
 /** Rebuild the panels, but not in the middle of a drag (that would drop it): after it ends. */
 const refreshSoon = () => (pointerHeld ? addEventListener('pointerup', () => setTimeout(() => ui.refreshPanels(true), 0), { once: true, capture: true }) : ui.refreshPanels(true));
 /** The edit plays the song's own song file, so times in it are times in the song. */
-const playsSong = (p, song) => !!(p.song && song && (!song.audioId || p.song.mediaId === song.audioId));
+const playsSong = (p, song) => !!(p.song && song && (!song.audioId || p.song.mediaId === song.audioId || p.song.mediaId === songAudioId(song, (id) => media.has(id))));
 const tabName = (id) => {
   const r = media.peek(id);
   return r ? r.title || r.name : 'the tab';
@@ -2166,7 +2206,49 @@ function openPhoto(templateId, { songId = '', showId = '', tourId = '', releaseI
   photo.openTemplate(templateId, extra);
 }
 /** Put a library file into the edit (see studio.useInEditor for `how`). */
+/**
+ * A playthrough of the edit's song as a clip lined up with the song by its saved pairs (offset and speed):
+ * `how` is 'playthrough' (end of the video track) or 'playthrough-pip' (picture-in-picture at the playhead).
+ * Its sound stays off (the song plays); when the edit's song IS this playthrough there is nothing to line up.
+ */
+function addPlaythroughClip(rec, how) {
+  const song = songSync.song();
+  const entry = song && playthroughsOf(song).find((x) => x.mediaId === rec.id);
+  const map = entry && store.get().song && store.get().song.mediaId !== rec.id ? mappingOf(entry) : null;
+  const place = (start, d) => clipForPlaythrough(map, songOffsetAt(start, d.song));
+  if (how === 'playthrough') {
+    panels.actions.addClip(rec, null, { from: 0 });
+    store.patch((d) => {
+      const c = d.clips[d.clips.length - 1];
+      const laid = layoutClips(d.clips).find((l) => l.clip.id === c.id);
+      const w = place(laid ? laid.start : 0, d);
+      c.in = w.in;
+      c.speed = w.speed;
+      c.duration = Math.max(0.5, +Math.min(c.duration, ((rec.duration || Infinity) - c.in) / c.speed).toFixed(2)); // only what is left of the video
+    });
+    return;
+  }
+  let selectId = null;
+  store.update((d) => {
+    let L = (d.layers || []).find((l) => l.type === 'video');
+    if (!L) {
+      L = makeLayer(d, 'video');
+      d.layers.push(L);
+    }
+    const clip = makeOverlayClip(rec, Math.min(engine.t, Math.max(0, d.duration - 1)));
+    const w = place(clip.start, d);
+    clip.in = w.in;
+    clip.speed = w.speed;
+    clip.duration = Math.max(0.5, +Math.min(clip.duration, ((rec.duration || Infinity) - clip.in) / clip.speed).toFixed(2));
+    clip.start = +(clip.start + w.start).toFixed(3);
+    L.clips.push(clip);
+    selectId = L.id;
+  });
+  toast(`Added “${rec.name}” as picture-in-picture${map && map.kind !== 'none' ? ', lined up with the song' : ''}`);
+  if (selectId) ui.select({ type: 'layer', id: selectId });
+}
 function sendToEdit(rec, how) {
+  if (how === 'playthrough' || how === 'playthrough-pip') return addPlaythroughClip(rec, how);
   if (how === 'clip') return panels.actions.addClip(rec);
   if (how === 'tab') return panels.actions.useTab(rec);
   if (how === 'tabstudio') {

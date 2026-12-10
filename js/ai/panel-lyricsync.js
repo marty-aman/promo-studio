@@ -3,6 +3,7 @@
 //    the app then saves the timing on the song by itself, like any other timing change
 //  - the Manager song's Lyrics tab: the timing is saved straight on the song
 import { autoSyncBox } from './panel-autosync.js';
+import { songAudioId } from '../playthrough.js';
 import { LOW_CONFIDENCE } from './lyricsync.js';
 import { sortLyrics, songToTimeline } from '../core.js';
 import { markTimed, timingFromLyrics, setSongTiming, lyricsFromTiming } from '../manager/lyrictiming.js';
@@ -65,13 +66,13 @@ export function managerAutoSync(ctx, song, S) {
     lines: plain,
     sources() {
       const stem = (song.files && song.files.stems ? song.files.stems : []).find((s) => s.role === 'vocals' && ctx.studio.mediaInfo(s.mediaId));
-      const mix = song.audioId && ctx.studio.mediaInfo(song.audioId);
-      return { vocal: stem ? { mediaId: stem.mediaId, name: ctx.studio.mediaInfo(stem.mediaId).name } : null, mix: mix ? { mediaId: song.audioId, name: mix.name } : null };
+      const mix = songAudioId(song) && ctx.studio.mediaInfo(songAudioId(song));
+      return { vocal: stem ? { mediaId: stem.mediaId, name: ctx.studio.mediaInfo(stem.mediaId).name } : null, mix: mix ? { mediaId: songAudioId(song), name: mix.name } : null };
     },
     blob: (id) => (ctx.studio.mediaBlob ? ctx.studio.mediaBlob(id) : null),
     confirmReplace: () => !song.lyricTiming || confirm(`Replace the saved timing of “${song.title}” with the auto-synced one?`),
     apply(res, info) {
-      const mix = song.audioId && ctx.studio.mediaInfo(song.audioId);
+      const mix = songAudioId(song) && ctx.studio.mediaInfo(songAudioId(song));
       const fresh = res.lines.map((l) => ({ text: l.text, start: l.start, end: l.end, words: l.words, conf: l.conf }));
       const old = lyricsFromTiming(song.lyricTiming, () => '');
       const keepHand = keepHandWords(handLinesHit(old, fresh));

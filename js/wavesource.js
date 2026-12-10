@@ -3,6 +3,7 @@
 // which is the lead vocals stem, else the backing vocals stem, else the song). Pure functions, unit tested.
 // Stems are taken to start at the song's 0:00 like the song file (the app keeps no stem offset).
 import { groupStems, stemName } from './manager/files.js';
+import { songAudioId } from './playthrough.js';
 
 const stemsOf = (song) => (song && song.files && Array.isArray(song.files.stems) ? song.files.stems : []);
 
@@ -46,7 +47,7 @@ export function waveChoices(song, info = () => null) {
  * `songId` is the song file to fall back to (the edit's own song file in the Video Studio).
  * A stem that is missing or has no waveform falls back to the song, with a short note.
  */
-export function resolveWave(song, info = () => null, { songId = (song && song.audioId) || null } = {}) {
+export function resolveWave(song, info = () => null, { songId = songAudioId(song) } = {}) {
   const value = chosenWaveSource(song);
   const songRec = songId ? info(songId) : null;
   const fallback = { id: songRec && songRec.peaks ? songId : null, label: 'Song' };

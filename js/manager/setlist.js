@@ -1,4 +1,5 @@
 // Setlist lengths: how long each song is and how long the set runs. A song's length is what you
+import { songAudioId } from '../playthrough.js';
 // typed on its Overview ("3:45"), else the length of its song file. A setlist line can also carry
 // its own length ("Static Bloom 3:40", "Talk / tune - 1:00") for a cover, a jam or a break.
 import { parseTime, fmtTime } from './releases.js';
@@ -9,7 +10,8 @@ const key = (t) => String(t || '').toLowerCase().replace(/\s*[([].*?[)\]]/g, '')
 export function songSeconds(song, durationOf = () => 0) {
   const typed = parseTime(song && song.length);
   if (typed) return typed;
-  const d = song && song.audioId ? durationOf(song.audioId) : 0;
+  const sound = songAudioId(song);
+  const d = sound ? durationOf(sound) : 0;
   return Number.isFinite(d) && d > 0 ? Math.round(d) : 0;
 }
 

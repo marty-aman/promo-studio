@@ -21,7 +21,7 @@ export function titleFromFile(name) {
 /** The Manager song for a song file: the one using that file, else the one whose title matches the file name. */
 export function findSong(songs, rec) {
   if (!rec) return null;
-  const byFile = (songs || []).find((s) => s.audioId === rec.id);
+  const byFile = (songs || []).find((s) => s.audioId === rec.id) || (songs || []).find((s) => s.files && s.files.videoAudio && (s.files.playthroughs || []).some((x) => x.mediaId === rec.id));
   if (byFile) return byFile;
   const { title } = titleFromFile(rec.name);
   const k = key(title);
