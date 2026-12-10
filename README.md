@@ -409,6 +409,17 @@ The rail on the left has one **Start** tab for ideas, then a tab for each kind o
 | **Guitar Pro** | Guitar, bass and drum layers, and a button that opens the Tab Studio workspace |
 | **Text**, **End card**, **Look**, **Export** | As before; Look also has the pop-up tips switch. Text has **Your fonts**: upload TTF, OTF, WOFF or WOFF2 files (saved in this browser), see each one in a sample, **Use everywhere** (lyrics, every text, the end card) or delete it (anything using it switches back to Bebas Neue). Every font menu also has an **Add a font** button that uploads one and picks it right away |
 
+**Several export ranges.** Export → *Several ranges* exports as many parts of the edit as you like, each as its
+own file (`<project>-<name or number>`), with or without a song. Add a range from the playhead or the single In–Out
+range, type its start and end, drag across the ruler with **Ranges** on (or Alt+drag), drag a band's edges, or quick
+fill: one range per clip (*Split at cuts*), every N seconds, or the song's sections when it has them. Each range can be
+turned off, renamed, reordered and duplicated, and can overlap others. A caption ({label}, {n}, {total}, {song},
+{artist}, {date}, {countdown}) and the end card are set once for all ranges and can be overridden per range; the end
+card follows the range. It uses the format, quality, frame rate and Fast or Real-time choice of Export video, shows
+the "Recorded in real time because…" note when fast is not possible, can be cancelled, and in the Mac app writes into
+one picked folder (the web gives each file plus a .zip). Saved in the edit (one undo per change). The single export
+range above is separate and unchanged.
+
 Sections remember whether you left them open. API key boxes fold away once a key is saved. Every
 layer tab has an *All layers and rows* section to reorder or hide everything at once.
 

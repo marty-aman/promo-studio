@@ -75,6 +75,7 @@ import { exportVideo, pickMimeType } from './engine.js';
 import { fastSupport } from './fastexport.js';
 import { speedRatio, codecLabel } from './exportplan.js';
 import { exportRangePanel } from './panel-exportrange.js';
+import { multiRangePanel } from './panel-multirange.js';
 import { resolveRange, shiftCues } from './exportrange.js';
 import { exportAdvice, exportEnv, keepAwake } from './mobilelogic.js';
 import { SAFE_CHOICES, videoLayers, planMoveTo, applyLayerMove } from './studioedit.js';
@@ -3106,6 +3107,8 @@ export function createPanels({ store, engine, ui }) {
             )
           : null,
       ),
+      // several ranges, each its own file (uses the format, quality and frame rate chosen above)
+      multiRangePanel({ store, engine, ui, opts: () => ({ format: fmt.value, bitrate: Number(quality.value), fps: Number(fps.value), monitor: monitor.checked, audio: !cv, codec: codecSel.value }), refresh: () => ui.refreshPanels(true) }),
       ui.sectionsPanel ? ui.sectionsPanel(b) : null,
       section('Project file', h('p', { class: 'muted small' }, 'Keep the edit as a file, to move it to another computer or go back to it later.'), h('div', { class: 'row' }, button('Save project file', () => ui.saveProjectFile(), { iconName: 'download', variant: 'sm' }))),
       buildShare(p, () => capPicker.currentText()),

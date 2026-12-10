@@ -25,6 +25,7 @@ import { configureRelink, refreshRelink, relinkButton, openRelink, missingFor } 
 import { Engine, exportVideo } from './engine.js';
 import { createTimeline } from './timeline.js';
 import { setExportSide } from './panel-exportrange.js';
+import { songSectionRanges } from './panel-multirange.js';
 import { SLIDER_STEPS, zoomToSlider, sliderToZoom, anchorScroll } from './tlzoom.js';
 import { createPanels } from './panels.js';
 import { h, icon, iconButton, button, toast, setFold, Binder, download, tablistKeys } from './dom.js';
@@ -167,12 +168,20 @@ const selectBtn = button('Select', () => {
   timeline.render();
 }, { iconName: 'check', variant: 'sm', title: 'Select several: click or tap blocks to add them, drag on empty space to box them. Drag one to move them all.' });
 selectBtn.setAttribute('aria-pressed', 'false');
+const rangeBtn = button('Ranges', () => {
+  ui.rangePick = !ui.rangePick;
+  ui.renderTimeline();
+  ui.refreshPanels(true);
+}, { iconName: 'plus', variant: 'sm', title: 'Several export ranges: drag across the ruler to make one (Alt+drag does the same). They are listed in the Export tab.' });
+rangeBtn.setAttribute('aria-pressed', 'false');
+rangeBtn.dataset.testid = 'tl-ranges';
 const tlToolbar = h(
   'div',
   { class: 'tl-toolbar' },
   button('Split', () => ui.split(), { iconName: 'scissors', variant: 'sm', title: 'Split at the playhead (S): the selected text, lyric line, audio block or chart/visualizer layer, else the clip under the playhead' }),
   button('Delete', () => ui.deleteSelection(), { iconName: 'trash', variant: 'sm', title: 'Delete the selected items (Delete)' }),
   selectBtn,
+  rangeBtn,
   snapBtn,
   h('div', { class: 'spacer' }),
   tlHint,
@@ -609,7 +618,7 @@ function leftSignature() {
   const has = (...ids) => ids.includes(ui.tab);
   if (has('audio')) parts.push(p.song && p.song.mediaId, !!p.beats, p.audioTracks.map((a) => `${a.id}:${a.start}:${a.duration}`).join('|'));
   if (ui.tab === 'text') parts.push(p.texts.map((t) => `${t.id}:${t.text}:${t.start}:${t.end}`).join('|'));
-  if (ui.tab === 'export') parts.push(p.clips.length, !!p.song, p.endCard.coverMediaId, p.duration, p.endCard.enabled, JSON.stringify(p.exportRange), p.name, p.endCard.title, p.endCard.artist, p.endCard.cta, p.endCard.subtext);
+  if (ui.tab === 'export') parts.push(p.clips.length, !!p.song, p.endCard.coverMediaId, p.duration, p.endCard.enabled, JSON.stringify(p.exportRange), JSON.stringify(p.rangeExport), ui.rangeSel, ui.rangePick, p.name, p.endCard.title, p.endCard.artist, p.endCard.cta, p.endCard.subtext);
   if (has('video')) parts.push(p.clips.length);
   if (has('start')) parts.push(loadRecent().map((r) => r.id).join(','));
   if (has('start')) parts.push(loadTemplatesCount(), p.clips.length, p.template, p.layout, p.lyrics.length, p.theme ? `${p.theme.id}:${p.theme.custom}` : '');
@@ -1425,6 +1434,13 @@ ui.songFiles = () =>
 ui.sendToEdit = (id, how) => {
   const rec = media.get(id);
   if (rec) sendToEdit(rec, how);
+};
+// Export tab, several ranges: the song's sections as ranges (none without a song) and a way to redraw the ruler's bands
+ui.songSectionRanges = () => songSectionRanges(store.get(), manager);
+ui.renderTimeline = () => {
+  rangeBtn.classList.toggle('on', !!ui.rangePick);
+  rangeBtn.setAttribute('aria-pressed', ui.rangePick ? 'true' : 'false');
+  timeline.render();
 };
 // Export tab: the song's marked sections (see panel-sections.js)
 let previewStop = null;
