@@ -5,6 +5,7 @@ import { normalizeFiles, VIDEO_STATUSES } from './files.js';
 import { normalizeSections } from './releases.js';
 import { normalizeLyricTiming } from './lyrictiming.js';
 import { normalizeWaveSource } from '../wavesource.js';
+import { normalizeCompleted } from './completed.js';
 
 /** An array of plain objects that have a string id; anything else is dropped. Never throws. */
 export const idList = (x) => (Array.isArray(x) ? x.filter((y) => y && typeof y === 'object' && typeof y.id === 'string') : []);
@@ -15,6 +16,7 @@ export const idList = (x) => (Array.isArray(x) ? x.filter((y) => y && typeof y =
  */
 export const SONG_EXTRAS = [
   (s) => ({ ...s, waveSource: normalizeWaveSource(s.waveSource) }), // the word timing editor's waveform ('' = default)
+  (s) => ({ ...s, completed: normalizeCompleted(s.completed) }), // finished shorts (completed projects are flagged on the Projects entry)
 ];
 
 export function normalizeSong(s, d) {

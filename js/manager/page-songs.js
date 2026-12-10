@@ -25,6 +25,7 @@ import { coverOf, setRelease, releaseTypeLabel, sectionSpans, newRelease, parseT
 import { splitsTab, splitChip } from './page-splits.js';
 import { rolloutUI, rolloutToggle, songRolloutView, addStepsButton } from './page-rollout.js';
 import { spotifyScoreBox } from './page-spotifypop.js';
+import { completedTab, completedChip, completedOf, completedLabel } from './page-completed.js';
 
 const TABS = [
   ['overview', 'Overview'],
@@ -34,6 +35,7 @@ const TABS = [
   ['shoot', 'Video shoot'],
   ['release', 'Release'],
   ['content', 'Content'],
+  ['completed', 'Completed'],
   ['playlists', 'Playlists'],
   ['press', 'Press release'],
   ['pitch', 'Pitching'],
@@ -197,7 +199,7 @@ function songPage(ctx, song) {
     ctx.update((d) => deleteSong(d, song.id));
     ctx.go('songs');
   };
-  const body = { overview: overviewTab, lyrics: lyricsTab, files: filesTab, sections: sectionsTab, shoot: buildShootTab, release: releaseTab, content: contentTab, playlists: playlistsTab, press: pressTab, pitch: pitchTab, splits: splitsTab }[tab](ctx, song, S);
+  const body = { overview: overviewTab, lyrics: lyricsTab, files: filesTab, sections: sectionsTab, shoot: buildShootTab, release: releaseTab, content: contentTab, completed: completedTab, playlists: playlistsTab, press: pressTab, pitch: pitchTab, splits: splitsTab }[tab](ctx, song, S);
   return h(
     'div',
     { class: 'mgr-page' },
@@ -205,10 +207,10 @@ function songPage(ctx, song) {
     h(
       'header',
       { class: 'mgr-head song' },
-      h('div', { class: 'mgr-title' }, f.text(`title-${song.id}`, '', song.title, S((s, v) => (s.title = v.trim() || 'Untitled')), { aria: 'Song title' }), h('div', { class: 'row' }, f.select(`status-${song.id}`, '', song.status, SONG_STATUSES, S((s, v) => (s.status = v)), { aria: `Status for ${song.title}` }), h('label', { class: 'mgr-inline mgr-instr', title: 'No vocals: no lyrics needed, and the pitches and press release say it’s instrumental' }, f.check(`instr-${song.id}`, song.instrumental, S((s, v) => (s.instrumental = v)), 'Instrumental'), h('span', { class: 'small' }, 'Instrumental')), h('label', { class: 'mf inline' }, h('span', { class: 'mf-l' }, 'Release date'), f.text(`rel-${song.id}`, '', song.releaseDate, S((s, v) => (s.releaseDate = v)), { type: 'date' })))),
+      h('div', { class: 'mgr-title' }, f.text(`title-${song.id}`, '', song.title, S((s, v) => (s.title = v.trim() || 'Untitled')), { aria: 'Song title' }), completedChip(ctx, song), h('div', { class: 'row' }, f.select(`status-${song.id}`, '', song.status, SONG_STATUSES, S((s, v) => (s.status = v)), { aria: `Status for ${song.title}` }), h('label', { class: 'mgr-inline mgr-instr', title: 'No vocals: no lyrics needed, and the pitches and press release say it’s instrumental' }, f.check(`instr-${song.id}`, song.instrumental, S((s, v) => (s.instrumental = v)), 'Instrumental'), h('span', { class: 'small' }, 'Instrumental')), h('label', { class: 'mf inline' }, h('span', { class: 'mf-l' }, 'Release date'), f.text(`rel-${song.id}`, '', song.releaseDate, S((s, v) => (s.releaseDate = v)), { type: 'date' })))),
       h('div', { class: 'row' }, button('Design a post', () => ctx.studio.openPhoto(song.releaseDate && song.releaseDate > ctx.today() ? 'release' : 'promo', { songId: song.id }), { iconName: 'image', variant: '', title: 'Open the Photo Studio with a release image for this song (more templates there: countdown, lyric card, carousel…)' }), button('Spotify Canvas', () => ctx.studio.openCanvas(song), { iconName: 'repeat', variant: '', title: 'Make the 3–8 second loop that plays behind this song in Spotify, from its cover art or music video' }), button('Make a promo', () => ctx.studio.openPromo(song, { askPart: true }), { iconName: 'film', variant: 'primary', title: 'Open the video studio with this song’s title, lyrics and audio' }), iconButton('trash', `Delete “${song.title}”`, remove, 'ghost danger')),
     ),
-    h('div', { class: 'mgr-tabs', role: 'tablist' }, TABS.map(([k, label]) => h('button', { type: 'button', role: 'tab', 'aria-selected': k === tab ? 'true' : 'false', class: `mgr-tab${k === tab ? ' on' : ''}`, onclick: () => ctx.setTab(k) }, label))),
+    h('div', { class: 'mgr-tabs', role: 'tablist' }, TABS.map(([k, label]) => h('button', { type: 'button', role: 'tab', 'aria-selected': k === tab ? 'true' : 'false', class: `mgr-tab${k === tab ? ' on' : ''}`, onclick: () => ctx.setTab(k) }, k === 'completed' ? `${label}${completedLabel(completedOf(ctx, song))}` : label))),
     h('div', { class: 'mgr-tabbody', role: 'tabpanel' }, body),
   );
 }

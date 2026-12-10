@@ -3041,6 +3041,12 @@ export function createPanels({ store, engine, ui }) {
               exportState.result.saved
                 ? h('div', {}, h('p', { class: 'small', 'data-testid': 'export-saved' }, `Saved to ${exportState.result.saved.path} (${(exportState.result.saved.bytes / 1e6).toFixed(1)} MB), written as it was made.`), h('p', { class: 'muted tiny', 'data-testid': 'export-codec-used' }, `Video codec used: ${codecLabel(exportState.result.codec)}.`), exportState.result.saved.reveal ? button('Show in Finder', () => exportState.result.saved.reveal(), { variant: 'sm' }) : null)
                 : h('a', { class: `btn wide${freshResult() ? ' primary' : ' ghost'}`, href: exportState.result.url, download: exportState.result.name }, icon('download', 16), h('span', {}, `${freshResult() ? 'Download' : 'Download the old version of'} ${exportState.result.name} (${(exportState.result.blob.size / 1e6).toFixed(1)} MB)`)),
+              // finished: keep it on the song (Manager → the song → Completed)
+              ui.finishedResult ? button(exportState.result.kept ? '✓ Saved to a song’s completed shorts' : 'Save to this song’s completed shorts', async () => {
+                const r = exportState.result;
+                if (await ui.finishedResult(r, cv ? ['Canvas'] : [])) r.kept = true;
+                ui.refreshPanels(true);
+              }, { iconName: 'check', variant: 'sm', title: 'Add this finished video to the song’s Completed tab' }) : null,
               !cv && rangeCues(exportState.result).length
                 ? h('div', { class: 'row' }, h('span', { class: 'muted tiny' }, 'Closed captions for it:'), button('.srt', () => download(new Blob([toSRT(rangeCues(exportState.result))], { type: 'application/x-subrip' }), exportState.result.name.replace(/\.\w+$/, '.srt')), { iconName: 'download', variant: 'sm ghost', title: 'The lyrics and captions in this video, to upload with it (YouTube, Facebook, LinkedIn)' }), button('.vtt', () => download(new Blob([toVTT(rangeCues(exportState.result))], { type: 'text/vtt' }), exportState.result.name.replace(/\.\w+$/, '.vtt')), { variant: 'sm ghost' }))
                 : null,

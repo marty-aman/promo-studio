@@ -82,6 +82,26 @@ export function openProjects(adapter) {
           render();
         }, { iconName: 'copy', variant: 'sm', title: 'Put a copy in Projects and go on editing this one' }),
       ),
+      completeRow(),
+    );
+  }
+
+  /** "Mark as completed for song": the open project is finished for a song (it stays in this list, with a tag). */
+  function completeRow() {
+    const k = adapter.completion;
+    const cur = adapter.current && adapter.current();
+    if (!k || !cur) return null;
+    const songs = k.songs();
+    const mine = k.currentFlag();
+    const sel = h('select', { 'aria-label': 'Song this project is completed for', 'data-k': 'projects-complete-song' }, songs.length ? null : h('option', { value: '' }, 'No songs yet'), songs.map((s) => h('option', { value: s.id, selected: s.id === (mine ? mine.songId : k.defaultSong()) }, s.title)));
+    return h(
+      'div',
+      { class: 'projects-complete row wrap', 'data-k': 'projects-complete' },
+      h('span', { class: 'muted tiny' }, mine ? `✓ Completed for “${mine.title || 'a song'}”` : 'Finished with it?'),
+      sel,
+      mine
+        ? button('Back to normal', async () => (await k.unmark(), render()), { variant: 'sm ghost', title: 'It stays in Projects; it just leaves the song’s Completed list' })
+        : button('Mark project as completed for song', async () => (sel.value ? (await k.markOpen(sel.value, cur.name), render()) : toast('Add a song in the Manager first.', 'error')), { iconName: 'check', variant: 'sm', title: 'Lists it on that song’s Completed tab. It stays here too.', disabled: !songs.length }),
     );
   }
 
@@ -123,7 +143,7 @@ export function openProjects(adapter) {
       h(
         'div',
         { class: 'projects-row' },
-        h('button', { type: 'button', class: 'projects-open', title: `Open ${e.name}`, onclick: async () => (e.current ? close() : (await adapter.open(e.id), close())) }, img, h('span', { class: 'projects-text' }, h('strong', {}, e.name || 'Untitled', e.current ? h('span', { class: 'tag' }, 'open') : null), h('span', { class: 'muted tiny' }, meta))),
+        h('button', { type: 'button', class: 'projects-open', title: `Open ${e.name}`, onclick: async () => (e.current ? close() : (await adapter.open(e.id), close())) }, img, h('span', { class: 'projects-text' }, h('strong', {}, e.name || 'Untitled', e.current ? h('span', { class: 'tag' }, 'open') : null, e.completed && adapter.completion ? h('span', { class: 'tag ok', 'data-k': 'completed-tag' }, `✓ ${adapter.completion.titleOf(e.completed.songId) || 'completed'}`) : null), h('span', { class: 'muted tiny' }, meta))),
         h(
           'div',
           { class: 'projects-actions' },
@@ -134,6 +154,13 @@ export function openProjects(adapter) {
               render();
             }
           }, 'ghost'),
+          adapter.completion
+            ? iconButton('check', e.completed ? `Back to normal: ${e.name} is completed for ${adapter.completion.titleOf(e.completed.songId) || 'a song'}` : `Mark ${e.name} as completed for a song`, async () => {
+                if (e.completed) await adapter.completion.unmarkId(e.id);
+                else await adapter.completion.markId(e);
+                render();
+              }, e.completed ? 'ghost on' : 'ghost')
+            : null,
           iconButton('copy', `Duplicate ${e.name}`, async () => (await adapter.duplicate(e.id), render()), 'ghost'),
           iconButton('repeat', `Versions of ${e.name}`, () => {
             if (openVersions.has(e.id)) openVersions.delete(e.id);
@@ -159,7 +186,9 @@ export function openProjects(adapter) {
 
   function render() {
     if (!dlg.isConnected) return;
-    const all = adapter.list();
+    const everything = adapter.list();
+    const hid = adapter.completion && adapter.completion.hidden();
+    const all = hid ? everything.filter((e) => !e.completed) : everything;
     const find = h('input', { type: 'search', placeholder: `Find a ${adapter.noun}`, value: prefs.q, 'aria-label': `Find a ${adapter.noun}`, 'data-k': 'projects-q' });
     const sort = h('select', { 'aria-label': 'Sort', 'data-k': 'projects-sort' }, SORTS.filter(([id]) => adapter.kind === 'video' || id !== 'length').map(([id, l]) => h('option', { value: id, selected: id === prefs.sort }, l)));
     const list = h('ul', { class: 'projects-list' });
@@ -174,6 +203,7 @@ export function openProjects(adapter) {
       ...[
         currentBar(),
         h('div', { class: 'projects-tools' }, find, sort, button('Import…', () => fileIn.click(), { iconName: 'upload', variant: 'sm', title: 'Add projects from a projects file or a project file' }), button('Download all', () => adapter.download(null), { iconName: 'download', variant: 'sm', title: 'One file with every project here (not the media)', disabled: !all.length }), fileIn),
+        adapter.completion && everything.some((e) => e.completed) ? h('label', { class: 'toggle projects-hide' }, h('input', { type: 'checkbox', checked: !!hid, 'data-k': 'projects-hide-completed', onchange: (ev) => (adapter.completion.setHidden(ev.target.checked), render()) }), h('span', {}, `Hide completed projects (${everything.filter((e) => e.completed).length}). They stay on their song’s Completed tab.`)) : null,
         h('p', { class: 'muted tiny' }, `${all.length} saved. A projects file holds the ${adapter.noun}s, not the media: it names each file so Replace missing files can find it again.`),
         list,
         meter,

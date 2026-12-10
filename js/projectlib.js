@@ -4,6 +4,7 @@
 import { normalizeProject } from './state.js';
 import { normalizeDoc } from './photo/model.js';
 import { referencedIds } from './mediamatch.js';
+import { normalizeFlag } from './manager/completed.js';
 import { PROJECT_FILE_KIND, describeProject } from './projectfile.js';
 
 export const LIBRARY_FILE_KIND = 'promo-studio-projects';
@@ -114,7 +115,7 @@ export function readProjects(raw) {
     .filter((e) => e && typeof e === 'object' && e.data && typeof e.data === 'object' && ['clips', 'lyrics', 'texts', 'audioTracks'].every((k) => e.data[k] == null || Array.isArray(e.data[k])))
     .map((e) => {
       const data = normalizeProject(clone(e.data));
-      return { id: typeof e.id === 'string' ? e.id : '', name: String(e.name || data.name || 'Untitled').slice(0, 120), createdAt: e.createdAt || '', updatedAt: e.updatedAt || '', thumb: typeof e.thumb === 'string' && e.thumb.startsWith('data:image/') ? e.thumb : '', info: e.info && typeof e.info === 'object' ? e.info : null, data };
+      return { id: typeof e.id === 'string' ? e.id : '', name: String(e.name || data.name || 'Untitled').slice(0, 120), createdAt: e.createdAt || '', updatedAt: e.updatedAt || '', thumb: typeof e.thumb === 'string' && e.thumb.startsWith('data:image/') ? e.thumb : '', info: e.info && typeof e.info === 'object' ? e.info : null, ...(normalizeFlag(e.completed) ? { completed: normalizeFlag(e.completed) } : {}), data };
     });
   const photo = (Array.isArray(raw.photo) ? raw.photo : []).map((d) => normalizeDoc(d)).filter(Boolean);
   return { video, photo };
