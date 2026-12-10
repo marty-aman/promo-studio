@@ -715,6 +715,7 @@ export function buildLayersPanel(b, ctx, opts = {}) {
         status,
         isStem ? h('p', { class: 'muted tiny' }, 'Works best with an isolated drum track. Detection finds kick, snare and hi-hat only; for toms and cymbals use a Guitar Pro drum track.') : null,
         tempoControl(b, { store, engine, ui }, layerTempoTarget(L.id), { title: 'Beat lines tempo', first: false, note: 'Sets the bar length of charts without bars. It follows the project tempo (Audio tab) unless you set its own.' }),
+        isStem ? b.select('Beats per bar (no file)', g('beatsPerBar', 4), set((x, v) => (x.beatsPerBar = +v)), Array.from({ length: 32 }, (_, i) => [i + 1, String(i + 1)])) : null,
         h('div', { class: 'lbl' }, 'Style'),
         h(
           'div',
@@ -809,6 +810,7 @@ export function buildLayersPanel(b, ctx, opts = {}) {
         h('p', { class: 'muted tiny' }, chart === undefined ? 'Listening to the stem…' : chart ? `${chart.notes} notes on the highway.` : rec ? 'No notes found in it.' : 'Pick the file the notes come from.'),
         rec ? syncTools(() => chart || null, L.source === 'stem') : null,
         tempoControl(b, { store, engine, ui }, layerTempoTarget(L.id), { title: 'Beat lines tempo', first: false, note: 'Where the beat lines fall for a stem. It follows the project tempo (Audio tab) unless you set its own.' }),
+        L.source === 'stem' ? b.select('Beats per bar', g('beatsPerBar', 4), set((x, v) => (x.beatsPerBar = +v)), Array.from({ length: 32 }, (_, k) => [k + 1, String(k + 1)])) : null,
         visibleRange(),
         section(
           'Theme',
@@ -948,7 +950,7 @@ export function buildLayersPanel(b, ctx, opts = {}) {
                 L.style === 'polymeter'
                   ? b.select('Pulse', g('pulse', 2), set((x, v) => (x.pulse = +v)), [[1, 'Quarter notes'], [2, 'Eighth notes'], [3, 'Triplets'], [4, 'Sixteenth notes']])
                   : b.select('Cycle', g('bars', L.style === 'arcs' ? 4 : 1), set((x, v) => (x.bars = +v)), [[0.5, 'Half a bar'], [1, '1 bar'], [2, '2 bars'], [4, '4 bars'], [8, '8 bars']]),
-                b.select('Beats per bar', g('beatsPerBar', 4), set((x, v) => (x.beatsPerBar = +v)), [[3, '3'], [4, '4'], [5, '5'], [6, '6'], [7, '7']]),
+                b.select('Beats per bar', g('beatsPerBar', 4), set((x, v) => (x.beatsPerBar = v === 'follow' ? 'follow' : +v)), [...Array.from({ length: 32 }, (_, i) => [i + 1, String(i + 1)]), ['follow', 'Follow the tab / MIDI']]),
               ),
               tempoControl(b, { store, engine, ui }, polyTempoTarget(L.id), { title: 'Tempo', note: 'It follows the project tempo (Audio tab) unless you set its own here.' }),
               h('div', { class: 'grid2' }, b.toggle('Rainbow colours', g('polyRainbow', true), set((x, v) => (x.polyRainbow = v))), b.toggle('Show the numbers', g('showLabels', true), set((x, v) => (x.showLabels = v)))),

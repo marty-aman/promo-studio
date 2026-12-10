@@ -7,7 +7,7 @@
 //    chords on neighbouring strings)
 //  - modelToMidi: a Tab Studio model (with your corrections) as a .mid for the MIDI notes and game layers
 // note = { start, dur, pitch, amp } (seconds, MIDI, 0..1); vel is added by cleanNotes.
-import { barQuarters, notePitch, schedule, TUNINGS } from './tabedit.js';
+import { barQuarters, notePitch, schedule, tsAt, TUNINGS } from './tabedit.js';
 import { writeMidi } from './midi.js';
 
 export const GRIDS = [
@@ -412,7 +412,13 @@ export function notesToTrack(notes, { tuning, name = 'Guitar (draft from stem)',
 export function modelToMidi(model, { ppq = 480 } = {}) {
   const bpm = model.tempo || 120;
   const perSec = (ppq * bpm) / 60; // shortcut: ticks follow seconds at the first tempo, so tempo changes keep time but not bar lines
-  const { events } = schedule(model);
+  const { events, plays } = schedule(model);
+  const timeSigs = [];
+  for (const p of plays) {
+    const ts = tsAt(model, p.bar);
+    const last = timeSigs[timeSigs.length - 1];
+    if (!last || last.num !== ts[0] || last.den !== ts[1]) timeSigs.push({ tick: Math.round(p.time * perSec), num: ts[0], den: ts[1] });
+  }
   const tracks = model.tracks.map((t, ti) => ({ name: t.name, ch: t.kind === 'drums' ? 9 : Math.min(8, ti), notes: [] }));
   for (const ev of events) {
     const t = model.tracks[ev.track];
@@ -422,5 +428,5 @@ export function modelToMidi(model, { ppq = 480 } = {}) {
     }
   }
   const used = tracks.filter((t) => t.notes.length);
-  return used.length ? writeMidi(used, { ppq, bpm }) : null;
+  return used.length ? writeMidi(used, { ppq, bpm, timeSigs }) : null;
 }

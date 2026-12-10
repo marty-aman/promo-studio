@@ -29,18 +29,18 @@ export function gameChart(l, { bpm = 0, onReady = null } = {}) {
     }
   } else if (drums) {
     const tl = drumTimeline(rec, l.track, l.drumMap);
-    out = tl ? { ...drumsToGems(tl.hits), tempo: tl.tempo } : null;
+    out = tl ? { ...drumsToGems(tl.hits), tempo: tl.tempo, bars: tl.bars } : null;
   } else if (rec.kind === 'midi' && rec.midi) {
     const m = rec.midi;
     const notes = m.notes.filter((n) => (l.track >= 0 ? n.track === l.track : n.ch !== DRUM_CHANNEL)).map((n) => ({ time: n.time, pitch: n.note, dur: n.dur }));
-    out = { ...pitchedToGems(notes), tempo: m.tempo };
+    out = { ...pitchedToGems(notes), tempo: m.tempo, bars: m.bars };
   } else {
     const tl = tabTimeline(rec, l.track);
     if (!tl) out = null;
     else {
       const notes = [];
       for (const ev of tl.events) for (const n of ev.notes) if (!n.tie && !n.dead) notes.push({ time: ev.time, pitch: (tl.tuningMidi[n.line] ?? 40) + n.fret, dur: ev.dur });
-      out = { ...pitchedToGems(notes), tempo: tl.tempo };
+      out = { ...pitchedToGems(notes), tempo: tl.tempo, bars: tl.bars };
     }
   }
   per.set(key, out);

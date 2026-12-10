@@ -376,6 +376,9 @@ body.dropping::after { content: 'Drop to add to your library'; position: fixed; 
 .tab-studio .ts-title { min-width: 220px; }
 .tab-studio .ts-song > *, .tab-studio .ts-files > * { flex: 0 0 auto; width: auto; }
 .tab-studio .ts-song select, .tab-studio .ts-head select, .tab-studio .ts-files select { width: auto; max-width: 320px; }
+.tab-studio .ts-sig { display: inline-flex; align-items: center; gap: 4px; }
+.tab-studio .ts-sig .ts-num, .tab-studio .ts-barsig .ts-num { width: 4.2em; }
+.tab-studio .ts-barsig { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .tab-studio .ts-files > .spacer { flex: 1 1 auto; }
 .ts-tools { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 0 4px; position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 6px 0; }
 .ts-group { display: flex; flex-wrap: wrap; gap: 3px; padding: 3px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }

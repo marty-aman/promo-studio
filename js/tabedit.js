@@ -96,7 +96,7 @@ export const emptyBeat = (dur = 4) => ({ dur, dot: false, rest: true, notes: [] 
 export function emptyBar(ts) {
   // fill with quarter rests (or eighths for x/8 meters)
   const q = barQuarters(ts);
-  const dur = ts[1] >= 8 ? 8 : 4;
+  const dur = ts[1] >= 16 ? 16 : ts[1] >= 8 ? 8 : 4;
   return { beats: Array.from({ length: Math.round(q / (4 / dur)) }, () => emptyBeat(dur)) };
 }
 

@@ -15,6 +15,8 @@ import { wrapBars, clampZoom, nextSpeed, loopPosition, readGesture } from './tab
 import { songTabChoices, tabToFollow } from './manager/files.js';
 import { savedTabSync } from './songsync.js';
 import { relinkButton } from './relink.js';
+import * as TS from './timesig.js';
+import { songTimeControl, barTimeRow } from './tabstudio-timesig.js';
 
 // Phones and tablets (and any touch screen) get the touch layout: bars wrap to the screen, a playback bar at
 // the bottom, an on-screen edit pad and a tracks sheet. A desktop window wider than this keeps the classic layout.
@@ -1198,7 +1200,16 @@ export function buildTabStudio({ store, engine, ui, panels }) {
   const tools = h('div', { class: 'ts-tools', role: 'toolbar', 'aria-label': 'Edit the selected beat' });
   const DUR_LABEL = { 1: '1/1', 2: '1/2', 4: '1/4', 8: '1/8', 16: '1/16', 32: '1/32' };
   const DUR_NAME = { 1: 'Whole', 2: 'Half', 4: 'Quarter', 8: 'Eighth', 16: 'Sixteenth', 32: '32nd' };
+  // the selected bar's time signature row follows the selection
+  const makeBarTs = () => barTimeRow(S.model, S.sel.bar, (bi, v) => (document.activeElement && document.activeElement.blur(), edit(() => TS.setBarSig(S.model, bi, v, E.emptyBar))), (bi) => (document.activeElement && document.activeElement.blur(), edit(() => TS.removeBarSig(S.model, bi, E.emptyBar))));
+  function paintBarTs() {
+    if (!S.model || !S.barTsEl || !S.barTsEl.isConnected || (S.barTsEl.contains(document.activeElement) && /^(INPUT|SELECT)$/.test(document.activeElement.tagName))) return;
+    const next = makeBarTs();
+    S.barTsEl.replaceWith(next);
+    S.barTsEl = next;
+  }
   function paintTools() {
+    paintBarTs();
     if (touchUI) {
       paintPad();
       paintTransport();
@@ -1632,14 +1643,13 @@ export function buildTabStudio({ store, engine, ui, panels }) {
     title.addEventListener('change', () => edit(() => (m.title = title.value.trim() || m.title)));
     const tempo = h('input', { type: 'number', min: 30, max: 300, value: m.tempo, class: 'num', 'aria-label': 'Tempo (BPM)', inputmode: 'numeric' });
     tempo.addEventListener('change', () => edit(() => (m.tempo = Math.max(30, Math.min(300, Number(tempo.value) || m.tempo)))));
-    const ts = h('select', { 'aria-label': 'Time signature' }, ['4/4', '3/4', '6/8', '12/8', '5/4', '7/8', '2/4'].map((x) => h('option', { value: x, selected: x === `${m.ts[0]}/${m.ts[1]}` }, x)));
-    ts.addEventListener('change', () => edit(() => {
-      m.ts = ts.value.split('/').map(Number);
-    }));
+    const ts = songTimeControl(m, (v) => edit(() => TS.setSongSig(m, v, E.emptyBar)));
+    const barTs = makeBarTs();
+    S.barTsEl = barTs;
     const addTrack = h('select', { 'aria-label': 'Add a track' }, h('option', { value: '' }, '+ Add a track…'), INSTRUMENTS.map(([v, l]) => h('option', { value: v }, l)));
     addTrack.addEventListener('change', () => addTrack.value && addTrackOf(addTrack.value));
-    const songBar = h('div', { class: 'page-bar ts-song' }, field('Title', title), field('Tempo', tempo), field('Time', ts), addTrack,
-      h('span', { class: 'muted tiny' }, m.offset != null ? `Bar 1 plays at ${m.offset.toFixed(2)} s into the song.` : ''));
+    const songBar = h('div', { class: 'page-bar ts-song' }, field('Title', title), field('Tempo', tempo), ts, addTrack,
+      h('span', { class: 'muted tiny' }, m.offset != null ? `Bar 1 plays at ${m.offset.toFixed(2)} s into the song.` : ''), barTs);
     const shown = oneTrack() ? [S.sel.track] : m.tracks.map((_, i) => i);
     const tracksEl = h('div', { class: 'ts-tracks' }, shown.map((i) => trackBlock(m.tracks[i], i)));
     const keys = h('details', { class: 'ts-keys small' }, h('summary', {}, touchUI ? 'Help' : 'Keyboard'),

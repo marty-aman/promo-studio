@@ -182,7 +182,7 @@ function barsOf(timeSigs, ppq, lastTick, toSec, smpte) {
     while (i + 1 < sigs.length && sigs[i + 1].tick <= tick) i++;
     const len = Math.max(1, Math.round((ppq * 4 * sigs[i].num) / sigs[i].den));
     const t0 = toSec(tick);
-    bars.push({ index: bars.length, time: t0, duration: toSec(tick + len) - t0 });
+    bars.push({ index: bars.length, time: t0, duration: toSec(tick + len) - t0, num: sigs[i].num, den: sigs[i].den });
     tick += len;
   }
   return bars;
@@ -296,9 +296,9 @@ function rawNoteEvents(b) {
 
 /**
  * A small SMF (format 1, one track per entry) from notes, for tests and for saving a converted chart:
- * tracks: [{ name, ch, notes: [{ tick, note, vel, len }] }], bpm.
+ * tracks: [{ name, ch, notes: [{ tick, note, vel, len }] }], bpm. timeSigs: [{ tick, num, den }] (4/4 from the start when none).
  */
-export function writeMidi(tracks, { ppq = 480, bpm = 120 } = {}) {
+export function writeMidi(tracks, { ppq = 480, bpm = 120, timeSigs = null } = {}) {
   const bytes = [];
   const push = (...x) => bytes.push(...x);
   const u32 = (v) => [(v >>> 24) & 255, (v >>> 16) & 255, (v >>> 8) & 255, v & 255];
@@ -310,7 +310,15 @@ export function writeMidi(tracks, { ppq = 480, bpm = 120 } = {}) {
   push(0x4d, 0x54, 0x68, 0x64, ...u32(6), 0, 1, 0, tracks.length + 1, (ppq >> 8) & 255, ppq & 255);
   const chunk = (body) => push(0x4d, 0x54, 0x72, 0x6b, ...u32(body.length), ...body);
   const us = Math.round(60e6 / bpm);
-  chunk([0, 0xff, 0x51, 3, (us >> 16) & 255, (us >> 8) & 255, us & 255, 0, 0xff, 0x58, 4, 4, 2, 24, 8, 0, 0xff, 0x2f, 0]);
+  const sigs = (timeSigs && timeSigs.length ? [...timeSigs].sort((a, b) => a.tick - b.tick) : []).filter((s) => s.num >= 1 && s.den >= 1);
+  if (!sigs.length || sigs[0].tick > 0) sigs.unshift({ tick: 0, num: 4, den: 4 });
+  const sigBody = [];
+  let sigAt = 0;
+  for (const s of sigs) {
+    sigBody.push(...vlqBytes(s.tick - sigAt), 0xff, 0x58, 4, s.num, Math.round(Math.log2(s.den)), 24, 8);
+    sigAt = s.tick;
+  }
+  chunk([0, 0xff, 0x51, 3, (us >> 16) & 255, (us >> 8) & 255, us & 255, ...sigBody, 0, 0xff, 0x2f, 0]);
   for (const tr of tracks) {
     const ev = [];
     for (const n of tr.notes) {

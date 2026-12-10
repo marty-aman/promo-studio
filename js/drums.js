@@ -5,6 +5,7 @@ import { glowPass, frost } from './canvasfx.js';
 import { energyEnvelope } from './core.js';
 import { kitLayout, drawStageKit, kitDoubleKick, KIT_TOMS } from './drumkit.js';
 import { laneFor } from './drummap.js';
+import { gridLines, barPulses, pulses } from './timesig.js';
 
 export const LANES = [
   { id: 'china', label: 'China', color: '#f472b6' },
@@ -298,14 +299,14 @@ function first(hits, t) {
 }
 
 /** Bar span containing time t: from the file's bars, else 4 beats of the song tempo, else 2 s. */
-function barAt(data, t, beatPeriod) {
+function barAt(data, t, beatPeriod, beatsPerBar = 4) {
   if (data.bars && data.bars.length) {
     const b = data.bars.find((x) => t >= x.time && t < x.time + x.duration) || (t < 0 ? data.bars[0] : data.bars[data.bars.length - 1]);
-    return { start: b.time, dur: b.duration };
+    return { start: b.time, dur: b.duration, pulses: barPulses(b) };
   }
-  const len = beatPeriod ? beatPeriod * 4 : 2;
+  const len = beatPeriod ? beatPeriod * beatsPerBar : 2;
   const start = Math.floor(t / len) * len;
-  return { start, dur: len };
+  return { start, dur: len, pulses: pulses(beatsPerBar, 4) };
 }
 
 export function drawDrums(ctx, W, H, layer, data, t, songTime, visibleEnd, beatPeriod) {
@@ -441,7 +442,7 @@ export function drawDrums(ctx, W, H, layer, data, t, songTime, visibleEnd, beatP
     const cx = (W * layer.x) / 100;
     const cy = (H * layer.y) / 100;
     const R = Math.min(bw, bh) / 2;
-    const bar = barAt(data, dt, beatPeriod);
+    const bar = barAt(data, dt, beatPeriod, layer.beatsPerBar || 4);
     const phase = (dt - bar.start) / bar.dur;
     const rings = lanes.length;
     ctx.fillStyle = rgba(layer.bg, layer.bgOpacity);
@@ -458,8 +459,9 @@ export function drawDrums(ctx, W, H, layer, data, t, songTime, visibleEnd, beatP
     });
     // beat ticks
     ctx.strokeStyle = 'rgba(255,255,255,0.25)';
-    for (let b = 0; b < 4; b++) {
-      const a = -Math.PI / 2 + (b / 4) * Math.PI * 2;
+    for (const pu of bar.pulses) {
+      ctx.strokeStyle = pu.level === 2 ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.25)';
+      const a = -Math.PI / 2 + pu.at * Math.PI * 2;
       ctx.beginPath();
       ctx.moveTo(cx + Math.cos(a) * R * 0.28, cy + Math.sin(a) * R * 0.28);
       ctx.lineTo(cx + Math.cos(a) * R * 0.98, cy + Math.sin(a) * R * 0.98);
@@ -1325,14 +1327,15 @@ function drawGlass(ctx, W, H, layer, data, dt, { beatPeriod }) {
   const xOf = (time) => playX + (time - dt) * pps;
 
   // beat / bar grid; the downbeat flashes as it crosses the hit line
-  const barLen = (data.bars && data.bars.length && data.bars[0].duration) || (beatPeriod ? beatPeriod * 4 : 2);
-  const beat = barLen / 4;
-  for (let k = Math.floor((dt - win * 0.3) / beat); k * beat < dt + win; k++) {
-    const x = xOf(k * beat);
+  // (each bar's own pulses: a 9/8 bar has three beats of three, a 4/4 bar four)
+  const nb = layer.beatsPerBar || 4; // for charts without bars (a drum stem): the beat lines' time signature
+  const barLen = (data.bars && data.bars.length && data.bars[0].duration) || (beatPeriod ? beatPeriod * nb : 2);
+  for (const ln of gridLines(data.bars, dt - win * 0.3, dt + win, { len: barLen, num: nb, extend: true })) {
+    const x = xOf(ln.time);
     if (x < left || x > right) continue;
-    const down = k % 4 === 0;
+    const down = ln.level === 0;
     const near = Math.max(0, 1 - Math.abs(x - playX) / (pps * 0.15));
-    ctx.fillStyle = `rgba(255,255,255,${down ? 0.18 + 0.4 * near : 0.07})`;
+    ctx.fillStyle = `rgba(255,255,255,${down ? 0.18 + 0.4 * near : ln.level === 2 ? 0.035 : 0.07})`;
     ctx.fillRect(x, top, Math.max(1, down ? unit * 0.008 : unit * 0.004), rowH * lanes.length);
   }
 

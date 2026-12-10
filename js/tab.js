@@ -280,6 +280,15 @@ function playbackBar(staff, index) {
   return bar;
 }
 
+/** { num, den } of a master bar. A pickup or over-full bar keeps its denominator and as many units as it really holds. */
+function barSig(mb, ticks) {
+  const den = mb.timeSignatureDenominator || 4;
+  const num = mb.timeSignatureNumerator || 4;
+  const q = ticks / 960;
+  if (Math.abs(q - (num * 4) / den) < 1e-6) return { num, den };
+  return { num: Math.max(1, Math.round((q * den) / 4)), den };
+}
+
 /**
  * Walk one staff in playback order (repeats and jumps expanded, tempo changes applied) and report each
  * sounding beat with its time. Shared by the guitar tab and the drum chart.
@@ -297,7 +306,7 @@ export function timedBeats(score, staff) {
     const ticks = mb.calculateDuration();
     const autos = (mb.tempoAutomations || (mb.tempoAutomation ? [mb.tempoAutomation] : [])).map((a) => ({ ratio: a.ratioPosition || 0, bpm: a.value }));
     const timing = barTiming(ticks, bpm, autos);
-    bars.push({ time, duration: timing.duration, index: mbIndex });
+    bars.push({ time, duration: timing.duration, index: mbIndex, ...barSig(mb, ticks) });
     const bar = playbackBar(staff, mbIndex);
     if (bar) {
       for (const voice of bar.voices) {

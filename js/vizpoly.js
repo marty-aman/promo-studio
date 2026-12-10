@@ -39,7 +39,8 @@ export function parseRatios(text, fallback = [3, 4]) {
  * A cycle is `bars` bars of `beatsPerBar` beats. The tempo is the song's beats when there are any
  * and `followSong` is on, otherwise `bpm`. `t0` is the first beat (the song's downbeat).
  */
-export function polyTiming({ beats = null, bpm = 120, first = 0, bars = 1, beatsPerBar = 4, followSong = true } = {}, ts) {
+export function polyTiming({ beats = null, bpm = 120, first = 0, bars = 1, beatsPerBar = 4, followSong = true, followBars = null } = {}, ts) {
+  if (followBars && followBars.length) return followTiming(followBars, Math.max(0.25, bars), ts);
   const useSong = followSong && beats && beats.period > 0;
   const beat = useSong ? beats.period : 60 / Math.max(20, Math.min(300, bpm || 120));
   const t0 = useSong ? (beats.beats && beats.beats.length ? beats.beats[0] : 0) : Math.max(0, +first || 0);
@@ -47,6 +48,48 @@ export function polyTiming({ beats = null, bpm = 120, first = 0, bars = 1, beats
   const x = (ts - t0) / cycle;
   const index = Math.floor(x);
   return { phase: x - index, cycle, t0, beat, index, bpm: Math.round((60 / beat) * 10) / 10, fromSong: !!useSong };
+}
+
+/**
+ * "Follow the tab/MIDI": the cycle is `bars` of the file's own bars (song time, each with its own length), so a 9/8 bar
+ * or a change to 7/4 mid-song changes the cycle with it. Before the first and after the last bar the nearest bar repeats.
+ */
+function followTiming(list, bars, ts) {
+  const last = list.length - 1;
+  let i = barIndexAt(list, ts);
+  let shift = 0;
+  if (ts < list[0].time) {
+    shift = Math.floor((ts - list[0].time) / list[0].duration);
+    i = 0;
+  } else if (ts >= list[last].time + list[last].duration) {
+    shift = Math.floor((ts - list[last].time) / list[last].duration);
+    i = last;
+  }
+  const b = list[i];
+  if (bars < 1) {
+    const cycle = b.duration * bars;
+    const x = (ts - (b.time + shift * b.duration)) / cycle;
+    const index = Math.floor(x);
+    return { phase: x - index, cycle, t0: b.time, beat: b.duration / ((b.num || 4) * 4 / (b.den || 4)), index, bpm: 0, fromSong: true };
+  }
+  const n = Math.round(bars);
+  const g = Math.floor(i / n) * n;
+  const first = list[g];
+  const lastBar = list[Math.min(last, g + n - 1)];
+  const start = first.time + shift * b.duration;
+  const cycle = lastBar.time + lastBar.duration - first.time;
+  const x = (ts - start) / cycle;
+  return { phase: Math.max(0, Math.min(0.999999, x)), cycle, t0: start, beat: b.duration / (((b.num || 4) * 4) / (b.den || 4)), index: Math.floor(g / n) + shift, bpm: Math.round((60 / (b.duration / (((b.num || 4) * 4) / (b.den || 4)))) * 10) / 10, fromSong: true };
+}
+function barIndexAt(list, t) {
+  let lo = 0;
+  let hi = list.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (list[mid].time <= t) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo;
 }
 
 /** Seconds since voice `n` last hit (n hits per cycle, the first on the downbeat). */
@@ -268,6 +311,6 @@ const DRAW = { polygons: drawPolygons, arcs: drawArcs, polymeter: drawPolymeter 
 
 /** Draw a polyrhythm style. `beats` is the project's beat grid ({ period, beats }) or null. */
 export function drawPoly(ctx, layer, ts, beats, g) {
-  const T = polyTiming({ beats, bpm: layer.bpm, first: layer.first, bars: layer.bars ?? (layer.style === 'arcs' ? 4 : 1), beatsPerBar: layer.beatsPerBar || 4, followSong: layer.followSong !== false }, ts);
+  const T = polyTiming({ beats, bpm: layer.bpm, first: layer.first, bars: layer.bars ?? (layer.style === 'arcs' ? 4 : 1), beatsPerBar: +layer.beatsPerBar || 4, followBars: layer.beatsPerBar === 'follow' ? layer.followBars : null, followSong: layer.followSong !== false }, ts);
   DRAW[layer.style](ctx, layer, T, g);
 }
