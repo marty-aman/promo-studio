@@ -1,0 +1,7 @@
+/* Audio layers linked to a video clip (js/linkedaudio.js): the row under the clip's row, the chain mark on its blocks. */
+.tl-block.aud.linked { border-style: dashed; }
+.tl-block.aud.linked .tl-chain { position: absolute; left: 4px; top: 3px; opacity: 0.8; pointer-events: none; display: inline-flex; }
+.tl-block.aud.linked .tl-label { padding-left: 14px; }
+.tl-track.linkedrow { background: rgba(45, 212, 191, 0.04); }
+.linked-note { margin: 4px 0 8px; }
+.linked-note .muted { margin: 0 0 6px; }

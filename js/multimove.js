@@ -5,6 +5,7 @@ import { layoutClips, songToTimeline, timelineToSong, clamp } from './core.js';
 import { findClip } from './state.js';
 import { copyItem, pasteItem } from './studioedit.js';
 import { markTimed } from './manager/lyrictiming.js';
+import { syncLinked, unlinkBlock, findLinkedClip, removeLinkedBlocks, dropDanglingLinks, allClips } from './linkedaudio.js';
 
 const r3 = (n) => +n.toFixed(3);
 const EPS = 1e-6;
@@ -141,7 +142,7 @@ export function applyMove(d, group, plan) {
     const rest = d.clips.filter((c) => !plan.mainIds.includes(c.id));
     d.clips = [...rest.slice(0, plan.insertAt), ...block, ...rest.slice(plan.insertAt)];
   }
-  if (!delta) return d;
+  if (!delta) return syncLinked(d);
   const visEnd = d.endCard && d.endCard.enabled ? d.duration - d.endCard.duration : d.duration;
   // keyframes are stored in seconds from the item's own start, so they travel with it
   for (const sel of group) {
@@ -163,7 +164,11 @@ export function applyMove(d, group, plan) {
       d.lyricsTimed = markTimed(d.lyricsTimed, 'manual');
     } else if (sel.type === 'audio') {
       const a = d.audioTracks.find((x) => x.id === sel.id);
-      if (a) a.start = r3(Math.max(0, a.start + delta));
+      if (!a) continue;
+      // a linked block moved without its clip is cut loose from it (a J or L cut); with its clip it just follows it
+      const f = a.linkId && findLinkedClip(d, a.linkId);
+      if (a.linkId && !(f && group.some((g) => g.type === 'clip' && g.id === f.clip.id))) unlinkBlock(d, a);
+      a.start = r3(Math.max(0, a.start + delta));
     } else if (sel.type === 'layer') {
       const L = d.layers.find((x) => x.id === sel.id);
       if (!L || !BLOCK_LAYERS.has(L.type)) continue;
@@ -179,6 +184,7 @@ export function applyMove(d, group, plan) {
       }
     }
   }
+  syncLinked(d); // the sound of a moved clip follows it
   return d;
 }
 
@@ -190,17 +196,27 @@ export function deleteGroup(d, group) {
   const texts = ids('text');
   const lyrics = ids('lyric');
   const audio = ids('audio');
+  // the sound goes with its clip (or its whole layer)
+  removeLinkedBlocks(d, [...allClips(d).filter((c) => clips.has(c.id)), ...d.layers.filter((l) => layers.has(l.id) && l.type === 'video').flatMap((l) => l.clips || [])]);
   d.clips = d.clips.filter((c) => !clips.has(c.id));
   d.layers = d.layers.filter((l) => !layers.has(l.id));
   d.layers.forEach((l) => l.type === 'video' && (l.clips = l.clips.filter((c) => !clips.has(c.id))));
   d.texts = d.texts.filter((c) => !texts.has(c.id));
   d.lyrics = d.lyrics.filter((c) => !lyrics.has(c.id));
   d.audioTracks = d.audioTracks.filter((c) => !audio.has(c.id));
+  dropDanglingLinks(d);
+  syncLinked(d);
   return d;
 }
 
 /** Copy a group: { group: [{ copy (from copyItem), rel (seconds after the group's first item), main }] }, or null. */
 export function copyGroup(p, group) {
+  // a clip's linked sound is copied with the clip, so it is not copied a second time on its own
+  group = (group || []).filter((g) => {
+    const a = g.type === 'audio' && (p.audioTracks || []).find((x) => x.id === g.id);
+    const f = a && a.linkId && findLinkedClip(p, a.linkId);
+    return !(f && group.some((o) => o.type === 'clip' && o.id === f.clip.id));
+  });
   const sp = spans(p, group);
   if (!sp.length) return null;
   const first = Math.min(...sp.map((s) => s.start));

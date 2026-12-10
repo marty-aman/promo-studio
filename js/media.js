@@ -401,18 +401,20 @@ async function analyseAudio(rec) {
     if (rec.kind !== 'video' || !rec.duration) rec.duration = audio.duration; // a video keeps its picture's length
   } catch (e) {
     console.warn('Audio analysis failed', e);
-    let probe = null;
-    try {
-      if (probeBlob && rec.kind === 'video') {
-        const n = 4 << 20;
-        const head = new Uint8Array(await probeBlob.slice(0, n).arrayBuffer());
-        const tail = probeBlob.size > n ? new Uint8Array(await probeBlob.slice(probeBlob.size - n).arrayBuffer()) : undefined;
-        probe = hasAudioTrack(head, tail);
-      }
-    } catch {
-      probe = null;
-    }
-    rec.waveError = waveErrorFor({ error: e, probe });
+    rec.waveError = waveErrorFor({ error: e, probe: rec.kind === 'video' ? await probeSound(probeBlob) : null });
+  }
+}
+
+/** Whether a video file has a sound track, from the start and end of the file (true / false, or null when unsure). */
+async function probeSound(blob) {
+  try {
+    if (!blob) return null;
+    const n = 4 << 20;
+    const head = new Uint8Array(await blob.slice(0, n).arrayBuffer());
+    const tail = blob.size > n ? new Uint8Array(await blob.slice(blob.size - n).arrayBuffer()) : undefined;
+    return hasAudioTrack(head, tail);
+  } catch {
+    return null;
   }
 }
 
@@ -451,6 +453,11 @@ export async function addMedia(blob, name, meta = {}, { persist = true, id = nul
   const fromCache = useAnalysis(rec, cached);
   if (!fromCache && (kind === 'audio' || (kind === 'video' && meta.analyse))) await analyseAudio(rec);
   rec.thumb = fromCache && fromCache.thumb !== undefined ? fromCache.thumb : await makeThumb(rec);
+  if (kind === 'video' && !rec.peaks) {
+    // a quick look at the file's headers: a video with no sound track gets no audio layer when it is added
+    rec.hasSound = await probeSound(blob);
+    if (rec.hasSound === false) [rec.noAudio, rec.waveError] = [true, 'none'];
+  }
   rec.ready = true;
   rec.path = meta.path || blob.webkitRelativePath || '';
   withOpen(rec);

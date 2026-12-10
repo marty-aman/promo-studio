@@ -2,6 +2,7 @@
 // Pure (unit tested); js/fastexport.js runs the plan in the browser.
 import { layoutClips, hasSongParts, timelineToSong } from './core.js';
 import { isVisible } from './state.js';
+import { linkedSilent, linkedRowVis, findLinkedClip, rowKeyOf } from './linkedaudio.js';
 
 /** How many frames a from..to export has at `fps` (at least one). */
 export const frameCount = (from, to, fps) => Math.max(1, Math.round((to - from) * fps));
@@ -77,7 +78,13 @@ export function audioPlan(p, from, to) {
   }
   for (const a of p.audioTracks || []) {
     if (a.disabled) continue;
-    add(a.mediaId, a.start, a.start + a.duration, a.in || 0, 1, vis(`audio:${a.id}`) ? a.volume ?? 1 : 0, a.fadeIn || 0, a.fadeOut || 0);
+    // a linked block (linkedaudio.js) is silent when its clip is off or its layer hidden, or its row is muted
+    const link = a.linkId ? findLinkedClip(p, a.linkId) : null;
+    const on = vis(`audio:${a.id}`) && !(link && (linkedSilent(p, a) || !vis(linkedRowVis(rowKeyOf(link)))));
+    const rate = a.speed || 1;
+    // the preview keeps a sped-up sound's pitch; a plain resample would not (the same rule as a clip's own sound)
+    if (rate !== 1 && !realtime) realtime = 'a sped-up or slowed clip has its sound on';
+    add(a.mediaId, a.start, a.start + a.duration, a.in || 0, rate, on ? a.volume ?? 1 : 0, a.fadeIn || 0, a.fadeOut || 0);
   }
   const clipSound = (clip, start, end) => {
     if (clip.kind !== 'video' || clip.disabled || !(clip.volume > 0)) return;
