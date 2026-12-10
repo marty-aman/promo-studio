@@ -5,6 +5,7 @@ import { fmtBytes } from './medialight.js';
 import { blobSink, fileSink } from './zipstream.js';
 import { exportEverything, inventory, openBundle, verifyBundle, bigVideos, linkBig, restoreBundle, commitLocalStorage, localKeys } from './everything.js';
 import { desktop, isDesktop } from './desktop.js';
+import { controller } from './autobackup-ctl.js';
 
 const WELCOME_KEY = 'pvm.welcomeDesktop.v1';
 const secs = (ms) => (ms < 1500 ? `${ms} ms` : ms < 90000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.round(ms / 60000)} min`);
@@ -141,6 +142,8 @@ export async function openImportDialog() {
     m.body.replaceChildren(h('p', {}, 'Restoring. Do not close this window.'), pr.el, pr.label);
     const t1 = Date.now();
     try {
+      const bk = controller();
+      if (bk) await bk.guard('before-import'); // a copy of the Manager data and Projects as they are now (the folder keeps it; a failure does not stop the import)
       await restoreBundle(bundle, { linked: new Set(picked.keys()), skipBytes: [...picked.values()].reduce((a, b) => a + b, 0), onProgress: (p) => pr.set(p.done, p.total, p.label) });
       pr.label.textContent = `Done in ${secs(Date.now() - t1)}. Reloading…`;
       await commitLocalStorage(bundle);

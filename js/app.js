@@ -50,7 +50,10 @@ import { makeLayer, makeOverlayClip, setSongTabs } from './panel-layers.js';
 import { studioSongFiles, studioSongContext, addStems, addTabs } from './manager/files.js';
 import { songAudioId, songAudioChoice, followSongSource, mappingOf, clipForPlaythrough, playthroughsOf } from './playthrough.js';
 import { applyTheme, themeById } from './themes.js';
-import { loadSettings } from './state.js';
+import { loadSettings, saveSettings } from './state.js';
+import { startAutoBackup, settingsForBackup } from './autobackup-ctl.js';
+import { controller as backupController } from './autobackup-ctl.js';
+import { backupSettings } from './manager/artists.js';
 import { initPanes, panes, paneX } from './panes-ui.js';
 import { createTimeReadout } from './timereadout.js';
 import { findSong, titleFromFile, fetchLyrics } from './lyricsfetch.js';
@@ -1227,6 +1230,8 @@ manager = createManager({
   root: managerRoot,
   studio: {
     completed,
+    /** Before a risky action (Restore a file): a backup that is kept even when nothing changed. */
+    beforeRisky: (reason) => (backupController() ? backupController().guard(reason) : null),
     audioFiles: () => media.all().filter((m) => m.kind === 'audio').map((m) => ({ id: m.id, name: m.name })),
     /** Add a song file from the computer to the media library (audio only); returns { id, name }. */
     async uploadAudio(file) {
@@ -2449,6 +2454,21 @@ async function boot() {
   setMode(mode);
   document.body.classList.add('ready');
   performance.mark('pvm-ready');
+  startBackups();
+}
+/** Automatic backups (js/autobackup-ctl.js): rolling copies of the Manager data, Projects and settings. */
+function startBackups() {
+  startAutoBackup({
+    build: async () => manager.backupText({ settings: settingsForBackup(loadSettings) }),
+    async apply(text) {
+      await manager.restoreFromText(text);
+      const s = backupSettings(text); // settings come back too (no keys are in a backup, so the ones saved here stay); panels pick them up on the next load
+      if (s) saveSettings({ ...loadSettings(), ...s });
+    },
+    toast,
+  });
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); // ask the browser not to clear the copies on its own
+  window.__pvmBackups = backupController(); // for the automated checks in test/
 }
 installDesktopPage(); // Mac app only: in-app viewer for blob: links, the `desktop` class
 maybeWelcome(); // Mac app, empty library: how to bring the browser's data over

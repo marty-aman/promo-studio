@@ -11,8 +11,8 @@ export const isDesktop = !!desktop;
 
 /** Videos at least this big are linked in place (read where they are) instead of copied into the app's storage. */
 export const LINK_MIN_BYTES = 200 * 1024 * 1024;
-/** Settings choice for big videos: 'big' (link them, the default), 'ask' (ask each time) or 'never' (always copy). */
-export const LINK_CHOICES = { big: 'Link videos over 200 MB where they are', ask: 'Ask each time', never: 'Always copy into Promo Studio' };
+/** Settings choice for big videos: 'big' (link them, the default), 'all' (link every video), 'ask' (ask each time) or 'never' (always copy). */
+export const LINK_CHOICES = { big: 'Link videos over 200 MB where they are', all: 'Link every video where it is (nothing is copied)', ask: 'Ask each time', never: 'Always copy into Promo Studio' };
 
 /**
  * Should this import be linked in place? 'link', 'copy' or 'ask'. Only videos that are real files on disk
@@ -22,6 +22,7 @@ export function linkDecision({ kind, size, onDisk, choice = 'big', desktopApp = 
   if (!desktopApp || !onDisk || kind !== 'video') return 'copy';
   if (choice === 'never') return 'copy';
   if (choice === 'ask') return 'ask';
+  if (choice === 'all') return 'link';
   return size >= LINK_MIN_BYTES ? 'link' : 'copy';
 }
 

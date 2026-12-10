@@ -6,6 +6,8 @@ import { projectStore } from './projectstore.js';
 import { normalizeDoc } from './photo/model.js';
 import { copyName, photoInfo, dueVersion, makeLibraryFile, libraryFileName, parseLibraryFile, mergeIncoming, templateFrom, mediaSlots, swapMedia } from './projectlib.js';
 import { openProjects, chooseSwaps } from './projects-ui.js';
+import { controller } from './autobackup-ctl.js';
+import * as recent from './recentdeleted.js';
 
 /**
  * deps: { saved() -> { current, docs }, current() -> the open design, update(fn) (one undo step on the open design),
@@ -89,9 +91,25 @@ export function createPhotoProjects(deps) {
           toast(`Made “${name}”.`);
         },
         async remove(id) {
+          const d = byId(id);
+          if (d) {
+            recent.remember({ kind: 'photo', id, name: d.name, why: 'deleted', data: clone(d) }); // 30 days in Recently deleted
+            const c = controller();
+            if (c) await c.guard('before-delete');
+          }
           deps.remove(id);
           await projectStore.dropVersions('photo', id);
           return true;
+        },
+        deleted: () => recent.load().filter((x) => x.kind === 'photo').map((x) => ({ key: recent.keyOf(x), name: x.name, at: x.at, why: x.why })),
+        async restoreDeleted(key) {
+          const x = recent.load().find((y) => recent.keyOf(y) === key);
+          if (!x) return false;
+          const here = byId(x.id);
+          if (here) recent.remember({ kind: 'photo', id: x.id, name: here.name, why: 'overwritten', data: clone(here) });
+          const n = addDesigns([{ ...clone(x.data), ...(here ? {} : { id: x.id }) }]);
+          if (n) recent.forget(key);
+          return n > 0;
         },
         versions: (id) => api.versions(id),
         describe: (d) => photoInfo(d).what,
@@ -99,6 +117,7 @@ export function createPhotoProjects(deps) {
           const v = (await projectStore.versions('photo', id)).find((x) => x.at === at);
           const d = byId(id);
           if (!v || !d) return;
+          recent.remember({ kind: 'photo', id, name: d.name, why: 'overwritten', data: clone(d) });
           await saved(d, true); // what it is now becomes a version first
           const doc = normalizeDoc({ ...clone(v.data), id });
           if (id !== deps.current().id) deps.openDoc(normalizeDoc(clone(d)));

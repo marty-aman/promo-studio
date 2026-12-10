@@ -16,7 +16,7 @@ const PART_CHARS = 4 * 1024 * 1024;
 const PAGE = 25;
 const SAMPLE = 1024 * 1024;
 /** Device settings that stay as they are on this machine. */
-export const KEEP_KEYS = ['pvm.desktopLink.v1', 'pvm.welcomeDesktop.v1'];
+export const KEEP_KEYS = ['pvm.desktopLink.v1', 'pvm.welcomeDesktop.v1', 'pvm.autobackup.v1'];
 
 /** The databases, as the app itself creates them (same versions and stores). */
 export const SCHEMA = {
