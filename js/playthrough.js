@@ -1,7 +1,8 @@
 // Playthrough videos kept on a song (song.files.playthroughs), their timestamp sync with the song, and "use the
 // playthrough's own sound as the song". Pure functions, unit tested.
 //
-// A playthrough entry: { id, mediaId, label, pairs: [{ id, pt, song }], mode? }
+// A playthrough entry: { id, mediaId, label, section, pairs: [{ id, pt, song }], mode? }
+//   section = the instrument group it is listed under: one of SECTIONS or a name you typed (see normalizeSection).
 //   pairs  = matched moments: second `pt` of the playthrough plays what is at second `song` of the song.
 //   mode   = 'piecewise' follows every pair (a take that drifts and recovers); otherwise one straight line is
 //            fitted through them (offset for one pair, offset and speed for two or more).
@@ -110,7 +111,47 @@ export const songAt = (m, pt) => (m ? m.ptToSong(pt) : pt);
 
 // ------------------------------------------------------------ the song's list of playthroughs
 
-export const newPlaythrough = (mediaId, label = '') => ({ id: nid('pt'), mediaId, label: String(label || '').slice(0, 80), pairs: [] });
+// ------------------------------------------------------------ instrument sections
+
+/** The built-in sections, in the order they are listed. The first four always show (as add-targets), the rest once used. */
+export const SECTIONS = ['Drums', 'Guitar', 'Bass', 'Vocals', 'Keys', 'Full band', 'Other'];
+export const ALWAYS_SECTIONS = SECTIONS.slice(0, 4);
+export const SECTION_OTHER = 'Other';
+
+/** A section name from a save, the page or a backup: a built-in one (any case) in its proper spelling, or your own name (30 letters at most); empty = ''. */
+export function normalizeSection(raw) {
+  const t = typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim().slice(0, 30) : '';
+  return SECTIONS.find((x) => x.toLowerCase() === t.toLowerCase()) || t;
+}
+
+// shortcut: guessed from English words only, bass before guitar so "bass guitar" is Bass; upgrade if other languages matter
+const GUESS = [
+  ['Bass', /\bbass(es)?\b/i],
+  ['Drums', /\b(drums?|drummer|kit|snare|percussion)\b/i],
+  ['Guitar', /\b(guitars?|gtr|gtrs|guitarist|riffs?)\b/i],
+  ['Vocals', /\b(vocals?|vox|vocalist|singing|singer|sings?|voice)\b/i],
+  ['Keys', /\b(keys|keyboards?|piano|synths?|organ)\b/i],
+  ['Full band', /\b(full band|whole band|band|live)\b/i],
+];
+/** The section a name suggests ("Take 2 drum cam" → Drums), else Other. */
+export const guessSection = (text) => (GUESS.find(([, re]) => re.test(String(text || ''))) || [SECTION_OTHER])[0];
+
+/** The section of an entry; entries saved before sections existed are guessed from their label. */
+export const sectionOf = (pt) => normalizeSection(pt && pt.section) || guessSection(pt && pt.label);
+
+/** The entries grouped by section: built-in ones in order, then your own in the order first used. Empty groups are left out. */
+export function groupPlaythroughs(entries) {
+  const by = new Map();
+  for (const x of entries || []) {
+    const k = sectionOf(x);
+    if (!by.has(k)) by.set(k, []);
+    by.get(k).push(x);
+  }
+  const keys = [...SECTIONS.filter((k) => by.has(k)), ...[...by.keys()].filter((k) => !SECTIONS.includes(k))];
+  return keys.map((section) => ({ section, items: by.get(section) }));
+}
+
+export const newPlaythrough = (mediaId, label = '', section = '') => ({ id: nid('pt'), mediaId, label: String(label || '').slice(0, 80), section: normalizeSection(section) || SECTION_OTHER, pairs: [] });
 
 /** Playthroughs from a save or backup (entries without a file are dropped). */
 export function normalizePlaythroughs(raw) {
@@ -120,6 +161,7 @@ export function normalizePlaythroughs(raw) {
       id: typeof x.id === 'string' && x.id ? x.id : nid('pt'),
       mediaId: x.mediaId,
       label: typeof x.label === 'string' ? x.label.slice(0, 80) : '',
+      section: sectionOf(x),
       pairs: normalizePairs(x.pairs),
       ...(x.mode === 'piecewise' ? { mode: 'piecewise' } : {}),
     }));
@@ -131,14 +173,17 @@ export const playthroughsOf = list;
 /** A playthrough's name: the one you gave it, else its file name without the extension. */
 export const playthroughName = (pt, fileName = '') => (pt && pt.label && pt.label.trim()) || String(fileName || '').replace(/\.[a-z0-9]+$/i, '') || 'Playthrough';
 
-/** Add playthroughs (skipping files the song already has); the first one becomes the default. `recs` = [{ id, name }]. */
-export function addPlaythroughs(song, recs) {
+/**
+ * Add playthroughs (skipping files the song already has); the first one becomes the default. `recs` = [{ id, name }].
+ * `section` = where they go; left out, each is put where its file name points (a "…bass take.mp4" under Bass), else Other.
+ */
+export function addPlaythroughs(song, recs, section = '') {
   song.files ||= {};
   song.files.playthroughs ||= [];
   let n = 0;
   for (const r of recs) {
     if (song.files.playthroughs.some((x) => x.mediaId === r.id)) continue;
-    song.files.playthroughs.push(newPlaythrough(r.id, ''));
+    song.files.playthroughs.push(newPlaythrough(r.id, '', section || guessSection(r.name)));
     n++;
   }
   if (!playthroughDefault(song) && song.files.playthroughs.length) song.files.playthroughDefault = song.files.playthroughs[0].id;
@@ -157,6 +202,15 @@ export function removePlaythrough(song, id) {
   f.playthroughs = f.playthroughs.filter((x) => x.id !== id);
   if (f.playthroughDefault === id) delete f.playthroughDefault;
   if (!f.playthroughs.length) delete f.videoAudio; // nothing left to take the sound from
+}
+
+/** Move a playthrough to another section (a built-in one or your own name). Returns true when it changed. */
+export function setPlaythroughSection(song, id, section) {
+  const x = list(song).find((y) => y.id === id);
+  const to = normalizeSection(section) || SECTION_OTHER;
+  if (!x || sectionOf(x) === to) return false;
+  x.section = to;
+  return true;
 }
 
 export function setDefaultPlaythrough(song, id) {

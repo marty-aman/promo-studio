@@ -1,4 +1,5 @@
-// A song's Playthroughs (Files tab): guitar, bass, drum or band playthrough videos kept on the song, each with a name,
+// A song's Playthroughs (Files tab): guitar, bass, drum, vocal or band playthrough videos kept on the song, listed under
+// instrument sections (Drums, Guitar, Bass, Vocals, Keys, Full band, Other or your own), each with a name,
 // one picked as the default, a timestamp sync with the song (matched pairs, a side-by-side comparison) and the option
 // to use a video's own sound as the song. The files live in the shared media library like every other song file;
 // the maths is in ../playthrough.js (unit tested).
@@ -8,7 +9,7 @@ import { media as mediaLib, ensureLoaded } from '../media.js';
 import { syncStem } from '../autosync.js';
 import {
   playthroughsOf, playthroughName, playthroughDefault, setDefaultPlaythrough, removePlaythrough, addPlaythroughs, addPair, setVideoAudio, songAudioChoice, describeSongAudio,
-  mappingOf, describeMapping, normalizePairs,
+  mappingOf, describeMapping, normalizePairs, SECTIONS, ALWAYS_SECTIONS, groupPlaythroughs, sectionOf, normalizeSection, setPlaythroughSection,
 } from '../playthrough.js';
 
 const VIDEO_ACCEPT = 'video/*,.mp4,.mov,.webm,.m4v';
@@ -48,7 +49,7 @@ export function playthroughSection(ctx, song, S, kit) {
   const choice = songAudioChoice(song, (id) => !!info(id));
   const songFile = song.audioId && info(song.audioId);
   const def = playthroughDefault(song);
-  const attach = (s, added) => addPlaythroughs(s, added);
+  const attachTo = (section) => (s, added) => addPlaythroughs(s, added, section);
   const followSound = () => st.followSongSound && st.followSongSound(song.id);
   const setSound = (on) => {
     ctx.update(S((s) => setVideoAudio(s, on)));
@@ -59,19 +60,23 @@ export function playthroughSection(ctx, song, S, kit) {
     if (y) fn(y, v);
   });
 
-  const rows = list.map((pt) => {
+  // the built-in names plus the section names already in use (your own ones), and `cur` when it is neither
+  const used = groupPlaythroughs(list).map((g) => g.section);
+  const sectionNames = (cur) => [...new Set([...SECTIONS, ...used, cur])];
+  const rowOf = new Map();
+  list.forEach((pt) => {
     const m = info(pt.mediaId);
     const drop = () => {
       ctx.update(S((x) => removePlaythrough(x, pt.id)));
       if (ptUI.open === pt.id) closeCompare();
       followSound();
     };
-    if (!m) return kit.missing('Playthrough', drop, pt.mediaId);
+    if (!m) return rowOf.set(pt.id, kit.missing('Playthrough', drop, pt.mediaId));
     const name = playthroughName(pt, m.name);
     const isDef = def && def.id === pt.id;
     const map = mappingOf(pt);
     const open = ptUI.open === pt.id;
-    return h(
+    rowOf.set(pt.id, h(
       'div',
       { class: `mgr-file playthrough${open ? ' open' : ''}`, 'data-pt': pt.id },
       h(
@@ -97,14 +102,49 @@ export function playthroughSection(ctx, song, S, kit) {
       h(
         'div',
         { class: 'row wrap' },
+        h(
+          'select',
+          {
+            class: 'mgr-pt-move',
+            'data-k': `pt-section-${pt.id}`,
+            'aria-label': `Section for ${name}`,
+            title: 'Move to another section',
+            onchange: (e) => ctx.update(S((x) => setPlaythroughSection(x, pt.id, e.target.value))),
+          },
+          sectionNames(sectionOf(pt)).map((n) => h('option', { value: n, selected: n === sectionOf(pt) }, n)),
+        ),
         button(open ? 'Close the sync' : 'Sync with the song', () => ((ptUI.open === pt.id ? closeCompare() : openCompare(song, pt)), ctx.refresh ? ctx.refresh() : ctx.setTab('files')), { iconName: 'activity', variant: 'sm primary', title: 'Match moments of the playthrough with the song, side by side' }),
         button('Add to the video', () => kit.send(m.id, 'playthrough'), { iconName: 'plus', variant: 'sm', title: 'Add to the video track, lined up with the song by its pairs (its sound stays off)' }),
         button('Picture-in-picture', () => kit.send(m.id, 'playthrough-pip'), { iconName: 'layers', variant: 'sm', title: 'Add on top of the edit at the playhead, lined up with the song' }),
         iconButton('trash', `Remove ${name} from this song`, drop, 'ghost'),
       ),
       open ? compareView(ctx, song, pt, S, m) : null,
-    );
+    ));
   });
+
+  // one block per section: built-in ones that have playthroughs, plus Drums/Guitar/Bass/Vocals always as quiet add-targets
+  const groups = groupPlaythroughs(list);
+  const names = [...new Set([...ALWAYS_SECTIONS, ...groups.map((g) => g.section)])];
+  const order = [...SECTIONS, ...names.filter((n) => !SECTIONS.includes(n))].filter((n) => names.includes(n));
+  const sectionBlock = (name) => {
+    const items = (groups.find((g) => g.section === name) || { items: [] }).items;
+    const key = `pt:${name}`;
+    const lib = kit.fromLibrary(key, ['video'], list.map((x) => x.mediaId), attachTo(name), `Pick from the library`);
+    return h(
+      'div',
+      { class: `mgr-pt-group${items.length ? '' : ' quiet'}`, 'data-k': `pt-section-${name}`, 'data-count': items.length },
+      h(
+        'div',
+        { class: 'mgr-pt-ghead row wrap' },
+        h('h3', {}, `${name} · ${items.length}`),
+        button(kit.busy(key) ? 'Uploading…' : `Add ${name.toLowerCase()} video`, () => kit.upload(key, VIDEO_ACCEPT, ['video'], true, attachTo(name), 'video files'), { iconName: 'plus', variant: `sm${items.length ? '' : ' primary'}`, disabled: kit.busy(key), title: `Upload a video into ${name}` }),
+        lib,
+      ),
+      items.length ? h('div', { class: 'mgr-files' }, items.map((x) => rowOf.get(x.id))) : null,
+    );
+  };
+  const custom = h('input', { type: 'text', class: 'mgr-pt-custom', 'data-k': 'pt-custom-section', maxlength: 30, placeholder: 'Keys, Full band, Other or your own section', 'aria-label': 'Section for the next upload' });
+  const customSection = () => normalizeSection(custom.value); // '' = each file goes where its name points, else Other
 
   const noSong = !song.audioId && list.length && !choice.playthroughId;
   const soundBox = list.length
@@ -129,15 +169,15 @@ export function playthroughSection(ctx, song, S, kit) {
     'section',
     { class: 'mgr-sect', 'data-k': 'playthroughs' },
     h('h2', {}, `Playthroughs · ${list.length}`),
-    h('p', { class: 'muted small' }, 'Guitar, bass, drum or band playthrough videos. Name each one, pick a default, and match moments of it with the song so it lines up in the Video Studio. It can also stand in as the song when the video already has the song in it.'),
+    h('p', { class: 'muted small' }, 'Guitar, bass, drum, vocal or band playthrough videos, listed by instrument. Name each one, pick a default, and match moments of it with the song so it lines up in the Video Studio. It can also stand in as the song when the video already has the song in it.'),
     soundBox,
-    rows.length ? h('div', { class: 'mgr-files' }, rows) : null,
+    order.map(sectionBlock),
     h(
       'div',
-      { class: 'row' },
-      button(kit.busy('pt') ? 'Uploading…' : 'Upload a playthrough video', () => kit.upload('pt', VIDEO_ACCEPT, ['video'], true, attach, 'video files'), { iconName: 'upload', variant: 'sm primary', disabled: kit.busy('pt') }),
-      driveButton(VIDEO_ACCEPT, true, (fs) => kit.upload('pt', VIDEO_ACCEPT, ['video'], true, attach, 'video files', fs)),
-      kit.fromLibrary('pt', ['video'], list.map((x) => x.mediaId), attach, 'Or pick a video from the library'),
+      { class: 'row wrap mgr-pt-other' },
+      custom,
+      button(kit.busy('pt') ? 'Uploading…' : 'Upload to this section', () => kit.upload('pt', VIDEO_ACCEPT, ['video'], true, (s, added) => addPlaythroughs(s, added, customSection()), 'video files'), { iconName: 'upload', variant: 'sm', disabled: kit.busy('pt'), title: 'Type Keys, Full band, Other or a name of your own. Left empty, each video goes where its file name points, else Other' }),
+      driveButton(VIDEO_ACCEPT, true, (fs) => kit.upload('pt', VIDEO_ACCEPT, ['video'], true, (s, added) => addPlaythroughs(s, added, customSection()), 'video files', fs)),
     ),
   );
 }
