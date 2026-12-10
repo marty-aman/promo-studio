@@ -13,6 +13,7 @@ import { liveGroup, inGroup, rowOf, allItems, planMove, applyMove, deleteGroup, 
 import { toggleOff, isOff, canTurnOff, OFF_KEY } from './itemoff.js';
 import { makeProjectFile, parseProjectFile, projectFileName, pushRecent, hasContent } from './projectfile.js';
 import { createVideoProjects } from './projects-video.js';
+import { createCompletedApi } from './completed-api.js';
 import { readProjects } from './projectlib.js';
 import { media, restoreMedia, restoreMissing, fileKind, addMedia, kindOf, ensureLoaded, ensureMany, idsIn, releaseUnused, removeFiles, videoWaveform } from './media.js';
 import { biggestFiles } from './medialight.js';
@@ -215,6 +216,9 @@ const projects = createVideoProjects({
   missing: () => missingFor('studio'),
   openRelink: () => openRelink('studio'),
 });
+
+// Completed shorts and completed projects of a song (see completed-api.js); the Manager reaches the manager through a getter
+const completed = createCompletedApi({ manager: () => manager, projects, store, canvas, setMode: (m) => setMode(m) });
 
 const ui = {
   selection: null,
@@ -456,7 +460,7 @@ const ui = {
     if (missing.length) openRelink('studio');
   },
   /** The Projects library (saved edits, their versions, templates). */
-  openProjects: () => projects.openDialog({ addDesigns: (docs) => photo.addDesigns(docs) }),
+  openProjects: () => projects.openDialog({ addDesigns: (docs) => photo.addDesigns(docs), completion: completed.completion }),
   /** Put an Earlier projects entry in Projects without opening it. */
   async saveRecentToProjects(id) {
     const r = loadRecent().find((x) => x.id === id);
@@ -910,6 +914,7 @@ ui.exportDone = (res) => {
       ? h('span', { class: 'small', 'data-testid': 'bar-saved' }, `Saved ${res.saved.name} (${(res.saved.bytes / 1e6).toFixed(1)} MB)`)
       : h('a', { class: 'btn sm primary', href: res.url, download: res.name, 'data-testid': 'bar-download' }, icon('download', 16), h('span', {}, `Download (${(res.blob.size / 1e6).toFixed(1)} MB)`)),
     res.saved && res.saved.reveal ? button('Show in Finder', () => res.saved.reveal(), { variant: 'sm ghost' }) : null,
+    ui.finishedResult ? button('Save to completed shorts', async (ev) => ((await ui.finishedResult(res)) && (res.kept = true, ev.target.closest('button').disabled = true)), { variant: 'sm ghost', iconName: 'check', title: 'Add this finished video to the song’s Completed tab' }) : null,
     mode !== 'studio' ? button('Open Video Studio', () => (setMode('studio'), ui.openTab('export'), close()), { variant: 'sm ghost' }) : null,
     button('Close', close, { variant: 'sm ghost' }),
   ];
@@ -926,6 +931,15 @@ ui.exportDone = (res) => {
     }
   }
 };
+/** A finished export (the result of exportVideo, see panels.js) to a song's completed shorts. Resolves how many were saved. */
+ui.finishedResult = (res, platforms = []) => {
+  const p = store.get();
+  const a = ASPECTS[p.aspect] || {};
+  const range = res.range || {};
+  return completed.finishedExport([{ name: res.name, blob: res.blob || null, saved: res.saved || null, seconds: range.length || p.duration, aspect: p.aspect, w: a.w, h: a.h, mime: res.mime || '', platforms }]);
+};
+/** Several finished files [{ name, blob?, saved?, seconds, aspect, w, h, mime }] (section exports) to a song. */
+ui.finishedExport = (files, songId = '') => completed.finishedExport(files, songId);
 /** Before the recording starts: "Opening files 2 of 5…" ('' for the usual label). */
 ui.exportLabel = (text) => (exportLabel.textContent = text || 'Exporting…');
 engine.on(syncExportLock);
@@ -1200,6 +1214,7 @@ window.addEventListener('drop', (e) => {
 manager = createManager({
   root: managerRoot,
   studio: {
+    completed,
     audioFiles: () => media.all().filter((m) => m.kind === 'audio').map((m) => ({ id: m.id, name: m.name })),
     /** Add a song file from the computer to the media library (audio only); returns { id, name }. */
     async uploadAudio(file) {
@@ -1417,6 +1432,7 @@ ui.sectionsPanel = (b) =>
     engine,
     manager,
     render: () => ui.refreshPanels(true),
+    finish: (files, songId) => ui.finishedExport(files, songId),
     seekPlay(from, to) {
       clearInterval(previewStop);
       engine.seek(from);

@@ -13,10 +13,11 @@ import { realtimeNote } from './exportplan.js';
 import { writeBlob } from './streamsink.js';
 import { desktop } from './desktop.js';
 import { loadSettings } from './state.js';
+import { ASPECTS } from './core.js';
 import { sectionTextOf, setSectionText, textForSection, addSectionText, rememberedSectionText, rememberSectionText, ST_POSITIONS, ST_STYLES, ST_TOKENS } from './sectiontext.js';
 
 // notes: [{ label, text }] sections recorded in real time and why; saved: { folder, files: [{ name, path, bytes, reveal }] } (Mac app)
-const state = { running: false, done: 0, total: 0, current: '', result: null, error: '', cancel: false, picked: null, how: 'cut', songId: '', notes: [], saved: null };
+const state = { finished: [], kept: false, running: false, done: 0, total: 0, current: '', result: null, error: '', cancel: false, picked: null, how: 'cut', songId: '', notes: [], saved: null };
 const slug = (s) => String(s || 'promo').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'promo';
 
 /** The Manager song this edit is for: the one it was made from, else the one whose file it uses. */
@@ -27,7 +28,7 @@ export function editSong(project, manager) {
   return (project.song && manager.songsWithAudio(project.song.mediaId)[0]) || null;
 }
 
-export function sectionsExport({ store, engine, manager, render, seekPlay, b = null }) {
+export function sectionsExport({ store, engine, manager, render, seekPlay, finish = null, b = null }) {
   const p = store.get();
   const found = editSong(p, manager);
   if (!found || !found.song.sections || !found.song.sections.length) {
@@ -75,7 +76,7 @@ export function sectionsExport({ store, engine, manager, render, seekPlay, b = n
     }
     const snap = JSON.stringify(store.get());
     const textCfg = sectionTextOf(store.get(), song.id, rememberedSectionText(song.id));
-    Object.assign(state, { running: true, done: 0, total: chosen.length, result: null, error: '', cancel: false, notes: [], saved: folder ? { folder: { name: folder.name, path: folder.path }, files: [] } : null });
+    Object.assign(state, { running: true, done: 0, total: chosen.length, result: null, error: '', cancel: false, notes: [], finished: [], kept: false, saved: folder ? { folder: { name: folder.name, path: folder.path }, files: [] } : null });
     render();
     const files = [];
     const stream = folder ? { saveAs: '', folder, codec: loadSettings().exportCodec === 'hevc' ? 'hevc' : 'h264' } : {}; // the main export's codec choice
@@ -134,6 +135,7 @@ export function sectionsExport({ store, engine, manager, render, seekPlay, b = n
           }, 'sections');
         }
         const ext = res.mime.includes('mp4') ? 'mp4' : 'webm';
+        state.finished.push({ name: res.saved ? res.saved.name : `${name}.${ext}`, blob: res.blob || null, saved: res.saved || null, seconds: +(sec.end - sec.start).toFixed(1), aspect: p.aspect, w: (ASPECTS[p.aspect] || {}).w, h: (ASPECTS[p.aspect] || {}).h, mime: res.mime });
         if (res.saved) state.saved.files.push(res.saved);
         // recorded in real time instead: an MP4 goes into the same folder, anything else into the download
         else if (folder && ext === 'mp4') {
@@ -202,6 +204,12 @@ export function sectionsExport({ store, engine, manager, render, seekPlay, b = n
           h('p', { class: 'small' }, `Saved ${state.saved.files.length === 1 ? '1 video' : `${state.saved.files.length} videos`} to ${state.saved.folder.path}:`),
           h('ul', { class: 'muted tiny' }, state.saved.files.map((f) => h('li', {}, `${f.name} (${f.bytes < 1e5 ? `${Math.max(1, Math.round(f.bytes / 1e3))} KB` : `${(f.bytes / 1e6).toFixed(1)} MB`})`))),
           state.saved.files[0].reveal ? button('Show in Finder', () => state.saved.files[0].reveal(), { variant: 'sm' }) : null)
+      : null,
+    !state.running && state.finished.length && finish
+      ? button(state.kept ? '✓ Saved to completed shorts' : `Save ${state.finished.length === 1 ? 'it' : `all ${state.finished.length}`} to “${song.title}” completed shorts`, async () => {
+          if (await finish(state.finished, song.id)) state.kept = true;
+          render();
+        }, { iconName: 'check', variant: 'sm', title: 'Add these finished videos to the song’s Completed tab' })
       : null,
     state.result ? h('a', { class: 'btn wide', href: state.result.url, download: state.result.name }, icon('download', 16), h('span', {}, `Download ${state.result.name} (${(state.result.size / 1e6).toFixed(1)} MB${state.result.count > 1 ? `, ${state.result.count} videos` : ''})`)) : null,
   );

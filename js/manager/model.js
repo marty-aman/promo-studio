@@ -135,6 +135,7 @@ export function newSong(title = 'New song') {
     sound: { genres: '', moods: [], energy: '', vocals: '', similar: '' }, // blank genres and similar fall back to the band's
     press: { headline: '', story: '', quote: '', quoteBy: '', credits: '', label: '', edits: {} },
     files: newFiles(), // stems, the music video and raw footage (references into the media library)
+    completed: { shorts: [] }, // finished shorts (see completed.js)
     pitches: [], // playlist pitches sent: { id, curator, playlist, service, contact, sent, status, followUp, ... }
     isrc: '',
     upc: '', // the barcode of its release, for finding it when there's no ISRC

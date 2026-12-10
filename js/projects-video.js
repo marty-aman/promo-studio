@@ -8,6 +8,7 @@ import { makeProjectId, dueVersion, copyName, videoInfo, makeLibraryFile, librar
 import { describeProject, hasContent } from './projectfile.js';
 import { normalizeProject } from './state.js';
 import { openProjects, chooseSwaps } from './projects-ui.js';
+import { unmarked } from './manager/completed.js';
 
 /**
  * deps: { store, replaceEdit(project), media, canvas, after() (refresh panels, relink, seek 0), remember(project) -> bool,
@@ -42,7 +43,7 @@ export function createVideoProjects(deps) {
   };
   const entryFor = (p, prev = null, { thumb = true } = {}) => {
     const now = new Date().toISOString();
-    return { id: p.projectId, kind: 'video', name: p.name || 'Untitled', createdAt: (prev && prev.createdAt) || now, updatedAt: now, thumb: (thumb && thumbNow()) || (prev && prev.thumb) || '', info: videoInfo(p, songName(p)), data: JSON.parse(JSON.stringify(p)) };
+    return { id: p.projectId, kind: 'video', name: p.name || 'Untitled', createdAt: (prev && prev.createdAt) || now, updatedAt: now, thumb: (thumb && thumbNow()) || (prev && prev.thumb) || '', info: videoInfo(p, songName(p)), data: JSON.parse(JSON.stringify(p)), ...(prev && prev.completed ? { completed: prev.completed } : {}) }; // completed: kept from the saved entry (see manager/completed.js)
   };
   // one message for every refused save (toast() shows a repeat once, not twice)
   const saveFailed = () => toast('Could not save to Projects: the browser’s storage may be full. The edit itself is still saved; download your projects to be safe.', 'error', 8000);
@@ -152,7 +153,7 @@ export function createVideoProjects(deps) {
       if (!e) return;
       const nid = makeProjectId();
       const name = copyName(e.name, usedNames());
-      await projectStore.put({ ...e, id: nid, name, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), data: { ...e.data, projectId: nid, name } }, { version: true });
+      await projectStore.put({ ...unmarked(e), id: nid, name, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), data: { ...e.data, projectId: nid, name } }, { version: true });
       toast(`Made “${name}”.`);
     },
     async remove(id) {
@@ -226,9 +227,10 @@ export function createVideoProjects(deps) {
       return n;
     },
     /** The dialog. `photoImport(docs)` adds photo designs a projects file carries. */
-    openDialog({ addDesigns = null } = {}) {
+    openDialog({ addDesigns = null, completion = null } = {}) {
       const dlg = openProjects({
         kind: 'video',
+        completion,
         title: 'Video projects',
         noun: 'project',
         list: () => {
