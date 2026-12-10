@@ -112,6 +112,8 @@ import { loadPack, packResult } from './soundpack.js';
 import { SOURCES, SOURCE_LABEL, fromLibrary, fromPack, fromBuiltin, applyMeta, metaFor, filterAll, topTags, parseTags, loadMeta, saveMeta } from './soundindex.js';
 import { searchFreesound, FS_LICENSES, FS_DURATIONS, FS_SORTS, FREESOUND_KEY_URL } from './freesound.js';
 
+import { isNewProject, applyAutoLength, firstClipSeconds, songSeconds, batchItems, batchLabel } from './projectlength.js';
+import { askProjectLength } from './projectlength-ui.js';
 import { h, icon, button, iconButton, toast, download, pickFiles, field, section, fold, setFold, keyBox, Binder, onDateCommit } from './dom.js';
 
 const fontOptions = () => [
@@ -180,14 +182,16 @@ export function createPanels({ store, engine, ui }) {
       ui.refreshPanels(true);
     },
     /** `from`/`len`: start that many seconds into the video and keep `len` seconds (Find a moment). Without `from`, the song's music video starts on its saved sync. */
-    addClip(rec, at = null, { from = null, len = null } = {}) {
+    addClip(rec, at = null, { from = null, len = null, autoLength = true, lengthFrom = '' } = {}) {
+      let lengthMsg = null;
       store.update((d) => {
+        const first = autoLength !== false && rec.kind === 'video' && isNewProject(d); // the first video of a new project sets its length (projectlength.js)
         const clip = {
           id: uid('clip'),
           mediaId: rec.id,
           kind: rec.kind,
           in: rec.kind === 'video' ? from || 0 : 0,
-          duration: rec.kind === 'image' ? 3 : len != null ? len : +Math.min(rec.duration || 5, 6).toFixed(2),
+          duration: rec.kind === 'image' ? 3 : first ? Math.min(firstClipSeconds(rec, { from, len }), MAX_LENGTH) : len != null ? len : +Math.min(rec.duration || 5, 6).toFixed(2),
           speed: 1,
           fit: 'cover',
           zoom: 1,
@@ -206,21 +210,27 @@ export function createPanels({ store, engine, ui }) {
         if (pt != null) {
           const laid = layoutClips(d.clips).find((l) => l.clip.id === clip.id);
           clip.in = inForSyncPoint(pt, laid ? laid.start : 0, songOffsetAt(laid ? laid.start : 0, d.song), rec.duration, clip.duration);
+          if (first && rec.duration) clip.duration = Math.max(0.5, Math.min(clip.duration, +(rec.duration - clip.in).toFixed(2)));
         }
         if (pt == null) linkNewClip(d, rec, clip.id); // its sound as its own audio layer (linkedaudio.js)
         const total = d.clips.reduce((s, c) => s + c.duration, 0);
         if (d.clips.length === 1 && !d.song) d.duration = Math.max(d.duration, +(total + (d.endCard.enabled ? d.endCard.duration : 0)).toFixed(2));
+        if (first) lengthMsg = applyAutoLength(d, typeof autoLength === 'number' ? autoLength : clip.duration, lengthFrom || rec.name);
       });
       toast(`Added “${rec.name}” to the video track`);
+      if (lengthMsg) toast(lengthMsg);
     },
-    useSong(rec) {
+    useSong(rec, { autoLength = true, lengthFrom = '' } = {}) {
+      let lengthMsg = null;
       store.update((d) => {
+        if (autoLength !== false && isNewProject(d)) lengthMsg = applyAutoLength(d, typeof autoLength === 'number' ? autoLength : songSeconds(rec), lengthFrom || rec.name); // a new project takes the song's length
         d.song = { mediaId: rec.id, offset: 0, volume: 1, fadeIn: 0.3, fadeOut: 1.2 };
         // a detected tempo belongs to the old song; one you set or took from the song stays, laid out over the new one
         d.beats = d.beats && d.beats.source ? gridFromBpm(d.beats.bpm, d.beats.first, gridLength(d, rec.duration), d.beats.source) : null;
       });
       if (rec.kind === 'video') videoWaveform(rec, () => ui.refreshPanels(true)); // a video's sound is read in the background
       toast('Song set. Use “Find the hook” in the Audio tab to pick the best section.');
+      if (lengthMsg) toast(lengthMsg);
       if (ui.onSongChosen) ui.onSongChosen(rec); // fill the lyrics for it
     },
     addAudioTrack(rec) {
@@ -324,16 +334,34 @@ export function createPanels({ store, engine, ui }) {
 
   async function importFiles(files, into = {}) {
     let added = 0;
+    // several files into a new project: ask how long it should be, then add them (projectlength.js)
+    let lengthOpt = {};
+    const early = new Map();
+    if (files.length > 1 && isNewProject(store.get())) {
+      for (const f of files) {
+        try {
+          early.set(f, await addMedia(f, f.name));
+        } catch (e) {
+          toast(e.message, 'error', 5000);
+        }
+      }
+      const items = batchItems([...early.values()]);
+      if (items.length > 1) {
+        const r = await askProjectLength(items);
+        lengthOpt = { autoLength: r.seconds, lengthFrom: batchLabel(r.choice, items.length) };
+      }
+    }
     for (const f of files) {
       try {
-        const rec = await addMedia(f, f.name);
+        const rec = early.size ? early.get(f) : await addMedia(f, f.name);
+        if (!rec) continue;
         added += 1;
         // first useful default for each kind
         const p = store.get();
-        if (rec.kind === 'audio' && !p.song) actions.useSong(rec);
+        if (rec.kind === 'audio' && !p.song) actions.useSong(rec, lengthOpt);
         else if (rec.kind === 'tab') actions.useTab(rec, into);
         else if (rec.kind === 'midi') actions.useMidi(rec, into);
-        else if (rec.kind === 'video' || (rec.kind === 'image' && p.clips.length === 0 && !/cover|art/i.test(f.name))) actions.addClip(rec);
+        else if (rec.kind === 'video' || (rec.kind === 'image' && p.clips.length === 0 && !/cover|art/i.test(f.name))) actions.addClip(rec, null, lengthOpt);
         else if (rec.kind === 'image' && /cover|art/i.test(f.name)) actions.useCover(rec);
         else if (rec.kind === 'font') toast(`Font “${rec.family}” is ready in every font menu`);
       } catch (e) {

@@ -1072,6 +1072,10 @@ Center for what is rising today. The trend list lives in `js/inspiration.js`.
   working). A limiter (−2 dB, 20:1) keeps a loud song, clip sound and effects from clipping in the preview and in
   the export; Export has a switch for it.
 
+### Project length follows the first video or song (Video Studio)
+
+In a project made with **New project**, the first video clip or song you add sets the project length to that item's length (a trimmed clip counts as trimmed). The toast says "Project length set to M:SS from <name>", and one Ctrl+Z undoes the add and the length. When you add several files at once, a small dialog asks "How long should the project be?": the longest (default, also Esc), the first, all of them one after another, or a length you type. After that first add the length is yours: typing or dragging it, a template, Make a promo and section exports never get replaced, and adding more later never changes it. Older saved projects are not automatic, so nothing changes for them. The code is in `js/projectlength.js` and `js/projectlength-ui.js`.
+
 ### Time readout (Video Studio)
 
 - Next to the play button the player shows two times, each with the edit's length: **time** (m:ss.hundredths,
