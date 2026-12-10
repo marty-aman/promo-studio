@@ -2433,6 +2433,7 @@ export function createPanels({ store, engine, ui }) {
     const state = videoWaveform(rec, () => ui.refreshPanels(true));
     if (state === 'pending') return section('Sound sync', h('p', { class: 'muted small' }, 'Reading the video’s sound…'));
     if (state === 'none') return section('Sound sync', h('p', { class: 'muted small' }, 'This video has no sound, so there’s nothing to line up. Drag the clip on the timeline to place it by eye.'));
+    if (state === 'skipped' || state === 'failed') return section('Sound sync', h('p', { class: 'muted small' }, `This video’s sound could not be read (${state === 'skipped' ? 'the file is too large' : 'the browser could not decode it'}), so it can’t be lined up here. Drag the clip on the timeline to place it by eye.`));
     if (!song) return section('Sound sync', h('p', { class: 'muted small' }, 'Choose the song (Audio tab) to line this video’s sound up with it.'));
     const W = 600;
     const H = 96;

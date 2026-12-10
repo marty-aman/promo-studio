@@ -1478,6 +1478,7 @@ input[type='date'], input[type='time'] { color-scheme: dark; }
 /* a video clip's own sound on the timeline, and the sync view in its settings */
 .tl-wave.clip-wave { top: auto; bottom: 1px; opacity: 0.9; }
 .tl-block.clip.no-sound::after { content: 'no sound'; position: absolute; right: 6px; bottom: 2px; font-size: 9.5px; color: rgba(255,255,255,0.55); pointer-events: none; }
+.tl-block[data-wave]:is(.no-sound, .wave-unread)::after { content: attr(data-wave); position: absolute; right: 6px; bottom: 2px; font-size: 9.5px; color: rgba(255,255,255,0.55); pointer-events: none; }
 .sync-view { display: block; width: 100%; height: 96px; border-radius: 6px; background: #0b0d14; cursor: ew-resize; touch-action: none; }
 .sync-legend { display: flex; gap: 12px; font-size: 11px; color: var(--muted); margin: 4px 0; }
 .sync-legend i { display: inline-block; width: 10px; height: 3px; margin-right: 4px; vertical-align: middle; }

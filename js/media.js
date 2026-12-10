@@ -8,6 +8,7 @@ import { ensureMattes } from './bgremove.js';
 import { MIDI_EXTENSIONS, parseMidi } from './midi.js';
 import { remember, trim, mergeIndex } from './mediamatch.js';
 import { isLazyKind, lightOf, lightUsable, recordFromLight, pickRelease, thumbSize } from './medialight.js';
+import { waveErrorFor, hasAudioTrack } from './wavestate.js';
 import { desktop, wantsLink, linkChoice, linkedReader, LINK_BLOB_MAX } from './desktop.js';
 
 const library = new Map(); // id -> record
@@ -269,17 +270,22 @@ export function vizFeatures(rec, onReady) {
 /**
  * A video's sound, for its waveform on the timeline and for lining it up with the song: decodes the file's
  * audio once in the background and fills rec.peaks / rec.envelope like a song file's.
- * Returns 'ready', 'pending' (onReady is called when it lands), 'none' (no sound in it) or null (not a video).
+ * Returns 'ready', 'pending' (onReady is called when it lands), 'none' (no sound in it), 'skipped' (too big to read),
+ * 'failed' (could not be decoded: it may well have sound) or null (not a video). rec.waveError holds the last three.
  */
 const waveWaiters = new Map();
 export function videoWaveform(rec, onReady) {
   if (!rec || rec.kind !== 'video') return null;
   if (rec.peaks) return 'ready';
   if (rec.noAudio) return 'none';
+  if (rec.waveError && !rec.waveLoading) return rec.waveError; // not tried again until the file is relinked
   if (onReady) (waveWaiters.get(rec.id) || waveWaiters.set(rec.id, new Set()).get(rec.id)).add(onReady);
   if (!rec.waveLoading) {
     rec.waveLoading = ensureLoaded(rec.id).then((r) => (r ? analyseAudio(r) : null)).then(() => {
-      if (!rec.peaks) rec.noAudio = true; // decodeAudioData refuses a file with no audio track
+      if (!rec.peaks) {
+        rec.waveError = rec.waveError || 'failed';
+        if (rec.waveError === 'none') rec.noAudio = true; // only a file with no sound track is "no sound"
+      } else mediaDB.putMeta(lightOf(rec, analysisOf(rec))).catch(() => {}); // keep the peaks for the next visit
       rec.waveLoading = null;
       const fns = waveWaiters.get(rec.id);
       waveWaiters.delete(rec.id);
@@ -365,9 +371,18 @@ function makeThumb(rec) {
 
 /** Decode audio for waveform peaks and the beat/hook analysis. */
 async function analyseAudio(rec) {
+  let probeBlob = null;
   try {
     const blob = rec.blob || (rec.linked ? await blobOf(rec.id) : null);
-    if (!blob) return;
+    if (!blob) {
+      rec.waveError = waveErrorFor({ tooBig: rec.size > LINK_BLOB_MAX, blobMissing: true });
+      return;
+    }
+    probeBlob = blob;
+    if (blob.size > LINK_BLOB_MAX) {
+      rec.waveError = waveErrorFor({ tooBig: true });
+      return;
+    }
     const buf = await blob.arrayBuffer();
     const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
     const ctx = new Ctx(1, 2, 44100);
@@ -386,6 +401,18 @@ async function analyseAudio(rec) {
     if (rec.kind !== 'video' || !rec.duration) rec.duration = audio.duration; // a video keeps its picture's length
   } catch (e) {
     console.warn('Audio analysis failed', e);
+    let probe = null;
+    try {
+      if (probeBlob && rec.kind === 'video') {
+        const n = 4 << 20;
+        const head = new Uint8Array(await probeBlob.slice(0, n).arrayBuffer());
+        const tail = probeBlob.size > n ? new Uint8Array(await probeBlob.slice(probeBlob.size - n).arrayBuffer()) : undefined;
+        probe = hasAudioTrack(head, tail);
+      }
+    } catch {
+      probe = null;
+    }
+    rec.waveError = waveErrorFor({ error: e, probe });
   }
 }
 
@@ -449,7 +476,7 @@ export async function addMedia(blob, name, meta = {}, { persist = true, id = nul
 const ANALYSIS_V = 1;
 export function analysisOf(rec) {
   if (rec.kind === 'audio' && rec.peaks && rec.envelope) return { v: ANALYSIS_V, peaks: rec.peaks, peaksPerSec: rec.peaksPerSec, envelope: rec.envelope, envRate: rec.envRate, duration: rec.duration, thumb: rec.thumb || null };
-  if (rec.kind === 'video' && rec.thumb) return { v: ANALYSIS_V, thumb: rec.thumb, peaks: rec.peaks || null, peaksPerSec: rec.peaksPerSec, envelope: rec.envelope || null, envRate: rec.envRate, duration: rec.peaks ? rec.duration : 0 };
+  if (rec.kind === 'video' && (rec.thumb || rec.peaks)) return { v: ANALYSIS_V, thumb: rec.thumb || null, peaks: rec.peaks || null, peaksPerSec: rec.peaksPerSec, envelope: rec.envelope || null, envRate: rec.envRate, duration: rec.peaks ? rec.duration : 0 };
   return null;
 }
 /** The record as it is kept in IndexedDB. */

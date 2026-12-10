@@ -1,6 +1,7 @@
 // Multi-track timeline: ruler, video lane, text, lyrics, song, extra audio and end card.
 import { layoutClips, songToTimeline, timelineToSong, snap, clamp, formatTime, maxClipDuration, ctaText, hasSongParts } from './core.js';
 import { media, videoWaveform } from './media.js';
+import { waveLabel } from './wavestate.js';
 import { isVisible, findClip } from './state.js';
 import { OFF_KEY, isOff } from './itemoff.js';
 import { h, icon, toast } from './dom.js';
@@ -210,6 +211,11 @@ export function createTimeline({ root, store, engine, ui }) {
    */
   let waveRedraw = 0;
   const qualityRedraw = () => requestAnimationFrame(() => render());
+  /** A block whose waveform is not drawn says why: "no sound" is only for a file without a sound track. */
+  function markWave(el, state) {
+    el.classList.add(state === 'none' ? 'no-sound' : 'wave-unread');
+    el.dataset.wave = waveLabel(state);
+  }
   function clipWave(el, rec, clip, widthPx) {
     if (widthPx < THUMB_MIN_PX) return; // too thin to show weak takes or sound
     qualityMarks(el, rec, clip, widthPx, qualityRedraw);
@@ -218,8 +224,8 @@ export function createTimeline({ root, store, engine, ui }) {
       cancelAnimationFrame(waveRedraw);
       waveRedraw = requestAnimationFrame(() => render());
     });
-    if (state === 'none') {
-      el.classList.add('no-sound');
+    if (waveLabel(state)) {
+      markWave(el, state);
       return;
     }
     if (state !== 'ready') return;
@@ -533,7 +539,15 @@ export function createTimeline({ root, store, engine, ui }) {
           off: !!a.disabled,
         });
         if (!el) return;
-        if (rec) el.prepend(waveformCanvas(rec, a.in, a.in + a.duration, a.duration * s, 38, 'rgba(94,234,212,.5)'));
+        if (rec) {
+          // a video file in an audio block has no peaks until its sound is read: ask for it (clipWave is not the only trigger)
+          const state = rec.kind === 'video' && !rec.peaks ? videoWaveform(rec, () => {
+            cancelAnimationFrame(waveRedraw);
+            waveRedraw = requestAnimationFrame(() => render());
+          }) : null;
+          if (state && waveLabel(state)) markWave(el, state);
+          el.prepend(waveformCanvas(rec, a.in, a.in + a.duration, a.duration * s, 38, 'rgba(94,234,212,.5)'));
+        }
         row.append(el);
       }, { vis: `audio:${a.id}`, audio: true });
     });
