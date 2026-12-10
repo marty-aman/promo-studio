@@ -4,6 +4,7 @@
 //  - promo: a short of each section with your look, clips and end card (like Batch export);
 //  - mv: each section cut from the song's music video, picture and sound in sync.
 import { h, icon, button, toast } from './dom.js';
+import { songAudioId } from './playthrough.js';
 import { media, ensureLayerAnalyses } from './media.js';
 import { exportVideo, pickMimeType } from './engine.js';
 import { applyBatchItem, mvClip, zipStore } from './batch.js';
@@ -33,7 +34,8 @@ export function sectionsExport({ store, engine, manager, render, seekPlay, b = n
     return h('div', { class: 'sect sec-export' }, h('h3', {}, 'Song sections'), h('p', { class: 'muted small' }, found ? `Mark “${found.song.title}”’s intro, verses and choruses (Manager → the song → Sections) to export any of them here in one go.` : 'Open a song from the Manager (Make a promo) and mark its sections there to export them here in one go.'));
   }
   const song = found.song;
-  const audio = song.audioId && media.get(song.audioId);
+  const soundId = songAudioId(song, (id) => media.has(id));
+  const audio = soundId && media.get(soundId);
   const spans = sectionSpans(song.sections, (audio && Number.isFinite(audio.duration) && audio.duration) || (p.song && p.song.duration) || 0).filter((s) => s.end != null);
   if (state.songId !== song.id || !state.picked) {
     state.songId = song.id;

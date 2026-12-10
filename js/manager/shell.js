@@ -24,6 +24,7 @@ import { buildFans } from './page-fans.js';
 import { paneX } from '../panes-ui.js';
 import { openExportDialog, openImportDialog } from '../everything-ui.js';
 import { isDesktop } from '../desktop.js';
+import { songAudioId } from '../playthrough.js';
 
 const VIEW_KEY = 'pvm.manager.view.v1';
 // when the last backup file was made and when you first changed anything: { lastBackupAt, firstEditAt } (ms)
@@ -461,8 +462,9 @@ export function createManager({ root, studio }) {
       }
       return null;
     },
+    studio,
     /** Songs whose song file is this media item, from any artist. */
-    songsWithAudio: (mediaId) => current().artists.flatMap((a) => (a.songs || []).filter((s) => s.audioId === mediaId).map((s) => ({ song: s, artistId: a.id, releases: a.releases || [] }))),
+    songsWithAudio: (mediaId) => current().artists.flatMap((a) => (a.songs || []).filter((s) => s.audioId === mediaId || songAudioId(s) === mediaId).map((s) => ({ song: s, artistId: a.id, releases: a.releases || [] }))),
     artistBand: (id) => (current().artists.find((a) => a.id === id) || {}).band || null,
     switchArtist,
     /** Every artist's data (for finding the media a backup or a song points at). */

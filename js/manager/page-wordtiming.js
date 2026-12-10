@@ -2,6 +2,7 @@
 // and all), lines whose words changed since (Re-spread), and the word timing editor (panel-wordtiming.js) on one
 // line of the saved timing, playing the song file in this tab. Every change is one save on the song.
 import { h, button } from '../dom.js';
+import { songAudioId } from '../playthrough.js';
 import { lyricsFromTiming, editTimingLine } from './lyrictiming.js';
 import { wordTimingEditor, filePlayer } from '../panel-wordtiming.js';
 import { resolveWave, waveChoices } from '../wavesource.js';
@@ -39,7 +40,7 @@ export function wordTimingBox(ctx, song, S) {
   const wave = resolveWave(song, info);
   const rec = wave.id && info(wave.id);
   const peaks = rec && rec.peaks ? { data: rec.peaks, perSec: rec.peaksPerSec, label: wave.label, id: wave.id } : null;
-  const isStem = wave.id && wave.id !== song.audioId;
+  const isStem = wave.id && wave.id !== songAudioId(song);
   const source = {
     choices: waveChoices(song, info),
     value: wave.value,
@@ -64,7 +65,7 @@ export function wordTimingBox(ctx, song, S) {
     h('details', { class: 'mgr-wt-edit', open: st.open || null, ontoggle: (e) => (st.open = e.target.open) },
       h('summary', { class: 'small' }, 'Time the words of a line'),
       h('div', { class: 'row wt-pick' }, pick),
-      wordTimingEditor({ line, commit: (fn) => edit([st.line], fn), player: playerFor(ctx, source.hear ? wave.id : song.audioId), peaks, source, fps: 30, state: st }),
+      wordTimingEditor({ line, commit: (fn) => edit([st.line], fn), player: playerFor(ctx, source.hear ? wave.id : songAudioId(song)), peaks, source, fps: 30, state: st }),
     ),
   );
 }

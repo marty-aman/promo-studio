@@ -213,6 +213,7 @@ export function createPanels({ store, engine, ui }) {
         // a detected tempo belongs to the old song; one you set or took from the song stays, laid out over the new one
         d.beats = d.beats && d.beats.source ? gridFromBpm(d.beats.bpm, d.beats.first, gridLength(d, rec.duration), d.beats.source) : null;
       });
+      if (rec.kind === 'video') videoWaveform(rec, () => ui.refreshPanels(true)); // a video's sound is read in the background
       toast('Song set. Use “Find the hook” in the Audio tab to pick the best section.');
       if (ui.onSongChosen) ui.onSongChosen(rec); // fill the lyrics for it
     },
@@ -583,6 +584,16 @@ export function createPanels({ store, engine, ui }) {
               m.note === 'Music video' && ui.openSongPart ? button('Make a video', () => ui.openSongPart({ songId: s.id, picture: 'video' }), { iconName: 'scissors', variant: 'sm primary', title: 'Pick the part of the song (entire song, a section, several sections or a range): the music video is cut in sync with it' }) : null,
               button('Add', () => send(m.id, 'clip'), { iconName: 'plus', variant: 'sm', title: 'Add to the end of the video track' }),
               iconButton('layers', 'Picture-in-picture at the playhead', () => send(m.id, 'overlay'), 'ghost'),
+            ),
+          ),
+          (s.playthroughs || []).map((m) =>
+            h(
+              'div',
+              { class: 'song-files-item', 'data-playthrough': m.ptId },
+              m.thumb ? h('img', { src: m.thumb, alt: '' }) : h('span', { class: 'song-files-noimg' }),
+              h('span', { class: 'song-files-name', title: m.name }, `Playthrough: ${m.label}`, m.pairs ? h('span', { class: 'muted tiny' }, ` ${m.pairs} sync pair${m.pairs === 1 ? '' : 's'}`) : null),
+              button('Add', () => send(m.id, 'playthrough'), { iconName: 'plus', variant: 'sm', title: 'Add to the end of the video track, lined up with the song by its sync pairs (its sound stays off)' }),
+              iconButton('layers', 'Picture-in-picture at the playhead, lined up with the song', () => send(m.id, 'playthrough-pip'), 'ghost'),
             ),
           ),
           (s.tabs || []).map((m) =>

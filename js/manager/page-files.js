@@ -14,6 +14,7 @@ function withSrc(el, m) {
 import { qualityBadges, weakToggle } from '../panel-quality.js';
 import { describeSyncPoint } from '../clipsync.js';
 import { savedVideoSync, setVideoSync, clearVideoSync, savedTabSync, clearTabSync, describeTabSync, savedOn } from '../songsync.js';
+import { playthroughSection } from './page-playthrough.js';
 import { STEM_TAB_ROLES, STEM_ROLES, newFiles, addStems, addFootage, addTabs, setVideo, fileCounts, stemName, groupStems, moveStem, VIDEO_STATUSES, videoDone } from './files.js';
 
 /** Which upload is running (not saved). */
@@ -291,6 +292,8 @@ export function filesTab(ctx, song, S) {
     ),
   );
 
+  const playthroughs = playthroughSection(ctx, song, S, { upload, fromLibrary, missing, send, busy, withSrc });
+
   const n = fileCounts(song);
   return h(
     'div',
@@ -302,6 +305,6 @@ export function filesTab(ctx, song, S) {
       h('p', { class: 'muted small' }, `Files are kept in this browser with the Video Studio’s media, so they’re ready in the editor. Removing one here only takes it off this song.${n.total ? '' : ' Nothing added yet.'}`),
       button('Open the Video Studio', () => ctx.studio.openStudio(), { iconName: 'film', variant: 'sm' }),
     ),
-    h('div', { class: 'mgr-cols' }, h('div', {}, tabs, video, stems), footage),
+    h('div', { class: 'mgr-cols' }, h('div', {}, tabs, video, playthroughs, stems), footage),
   );
 }

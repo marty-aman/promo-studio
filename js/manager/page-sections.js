@@ -1,6 +1,7 @@
 // A song's Sections tab: the intro, verses, choruses… with their timestamps, typed one by one or
 // pasted as a list ("0:00 Intro", "0:42 Chorus"). The Video Studio exports any of them in one go.
 import { h, button, iconButton, toast } from '../dom.js';
+import { songAudioId } from '../playthrough.js';
 import { SECTION_NAMES, newSection, fmtTime, parseSections, sectionSpans, numberRepeats, normalizeSections } from './releases.js';
 import { lyricsFromTiming } from './lyrictiming.js';
 import { setVideoSync } from '../songsync.js';
@@ -17,7 +18,7 @@ export const detectUI = { songId: '', running: false, progress: 0, ac: null, res
 export const requestDetect = (songId) => (detectUI.auto = songId);
 
 async function runDetect(ctx, song) {
-  const blob = song.audioId ? await ctx.studio.mediaBlob(song.audioId) : null; // read from storage when not open
+  const blob = songAudioId(song) ? await ctx.studio.mediaBlob(songAudioId(song)) : null; // read from storage when not open
   if (!blob) return toast('Add the song file on its Overview tab first.', 'error');
   if (detectUI.ac) detectUI.ac.abort();
   const ac = new AbortController();
@@ -53,12 +54,12 @@ function detectBox(ctx, song, S, dur) {
   const mine = detectUI.songId === song.id;
   if (detectUI.auto === song.id) {
     detectUI.auto = '';
-    if (!(mine && detectUI.running) && song.audioId) queueMicrotask(() => runDetect(ctx, song));
+    if (!(mine && detectUI.running) && songAudioId(song)) queueMicrotask(() => runDetect(ctx, song));
   }
-  const hasAudio = !!(song.audioId && (ctx.studio.hasMedia ? ctx.studio.hasMedia(song.audioId) : ctx.studio.mediaBlob(song.audioId)));
+  const hasAudio = !!(songAudioId(song) && (ctx.studio.hasMedia ? ctx.studio.hasMedia(songAudioId(song)) : ctx.studio.mediaBlob(songAudioId(song))));
   const kids = [
     h('h2', {}, 'Detect from the audio'),
-    h('p', { class: 'muted small' }, `Listens to the song file in this browser (nothing is uploaded) and proposes where the intro, verses, choruses and bridge are${song.lyricTiming ? ', using the saved lyric timing to place them' : ''}. Your own sections are never changed.`),
+    h('p', { class: 'muted small' }, `Listens to the song’s sound in this browser (nothing is uploaded) and proposes where the intro, verses, choruses and bridge are${song.lyricTiming ? ', using the saved lyric timing to place them' : ''}. Your own sections are never changed.`),
   ];
   if (mine && detectUI.running) {
     detectUI.bar = h('progress', { max: 100, value: Math.round(detectUI.progress * 100), 'aria-label': 'Detecting sections', 'data-k': 'sec-detect-progress' });
@@ -120,7 +121,7 @@ function detectBox(ctx, song, S, dur) {
 
 export function sectionsTab(ctx, song, S) {
   const st = ctx.studio;
-  const audio = song.audioId ? st.mediaInfo(song.audioId) : null;
+  const audio = songAudioId(song) ? st.mediaInfo(songAudioId(song)) : null;
   const dur = audio && audio.duration ? audio.duration : 0;
   const spans = sectionSpans(song.sections, dur);
   const Sec = (id, fn) => S((s, v) => {

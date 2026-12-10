@@ -31,10 +31,10 @@ test('adding stems, a music video and footage skips repeats', () => {
   assert.equal(s.files.video.mediaId, 'c2');
   assert.deepEqual(s.files.footage.map((c) => c.mediaId), ['c1'], 'the music video leaves the footage list');
   assert.equal(addFootage(s, [{ id: 'c2' }]), 0, 'the music video is not footage too');
-  assert.deepEqual(fileCounts(s), { tabs: 0, stems: 2, video: 1, footage: 1, total: 4 });
+  assert.deepEqual(fileCounts(s), { tabs: 0, stems: 2, video: 1, footage: 1, playthroughs: 0, total: 4 });
   assert.equal(addTabs(s, [{ id: 'gp1' }, { id: 'gp2' }, { id: 'gp1' }]), 2);
   assert.equal(addTabs(s, [{ id: 'gp1' }]), 0);
-  assert.deepEqual(fileCounts(s), { tabs: 2, stems: 2, video: 1, footage: 1, total: 6 });
+  assert.deepEqual(fileCounts(s), { tabs: 2, stems: 2, video: 1, footage: 1, playthroughs: 0, total: 6 });
   assert.deepEqual(songMediaIds(s).sort(), ['b', 'c1', 'c2', 'd', 'gp1', 'gp2', 'mix']);
   setVideo(s, null);
   assert.equal(s.files.video, null);

@@ -1,0 +1,21 @@
+/* Playthroughs: the section and comparison view on a song's Files tab */
+.mgr-pt-sound { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); margin-bottom: 10px; min-width: 0; }
+.mgr-pt-sound.offer { border-color: var(--accent, #9aa7ff); }
+.mgr-file.playthrough video { width: 100%; max-height: 220px; border-radius: 6px; background: #000; }
+.mgr-pt-cmp { display: grid; gap: 8px; padding-top: 8px; border-top: 1px dashed var(--border); min-width: 0; }
+.mgr-pt-cmp .pt-h { margin: 0; font-size: 13px; }
+.pt-waves { display: grid; gap: 6px; min-width: 0; }
+.pt-wrap { position: relative; height: 64px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg, #111); overflow: hidden; cursor: col-resize; touch-action: none; min-width: 0; }
+.pt-wave { width: 100%; height: 100%; display: block; }
+.pt-tag { position: absolute; left: 6px; top: 2px; font-size: 10px; color: var(--muted); pointer-events: none; z-index: 1; }
+.pt-line { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #fff; pointer-events: none; }
+.pt-line.pt { background: #ff8a65; }
+.pt-reads { gap: 12px; font-variant-numeric: tabular-nums; }
+.pt-read { font-size: 12px; }
+.pt-vid { display: flex; }
+.pt-video { max-width: 100%; max-height: 160px; border-radius: 6px; background: #000; }
+.pt-pairs { display: grid; gap: 4px; }
+.pt-pair { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-width: 0; }
+.pt-pair > span { flex: 1 1 200px; min-width: 0; }
+.pt-nudge, .pt-hear { gap: 4px; }
+@media (max-width: 640px) { .pt-wrap { height: 56px; } .mgr-pt-cmp .row { gap: 6px; } }

@@ -1,6 +1,7 @@
 // Releases: the open artist's EPs and albums (and singles you want to track as releases), each with
 // its cover, date, label and UPC and an ordered tracklist of the artist's songs.
 import { h, icon, button, iconButton, toast } from '../dom.js';
+import { songAudioId } from '../playthrough.js';
 import { askText } from '../asktext.js';
 import { newSong, niceDate } from './model.js';
 import { RELEASE_TYPES, releaseTypeLabel, tracklist, setRelease, moveTrack, deleteRelease, coverOf, fmtTime } from './releases.js';
@@ -82,7 +83,7 @@ function releasePage(ctx, r) {
     if (x) fn(x, v, d);
   };
   const tracks = tracklist(m.songs, r.id);
-  const lens = tracks.map((s) => (s.audioId && ctx.studio.mediaInfo(s.audioId)?.duration) || 0);
+  const lens = tracks.map((s) => (songAudioId(s) && ctx.studio.mediaInfo(songAudioId(s))?.duration) || 0);
   const total = lens.reduce((a, b) => a + b, 0);
   const others = m.songs.filter((s) => s.releaseId !== r.id);
   const addSel = others.length

@@ -3,6 +3,7 @@
 // never deletes it, and one clip can belong to several songs. Pure functions, unit tested.
 import { mid } from './model.js';
 import { normalizeTabSync } from '../songsync.js';
+import { normalizePlaythroughs, songAudioId, playthroughName } from '../playthrough.js';
 
 /** Stem parts, in the order they're grouped (the usual mix-sheet order). */
 export const STEM_ROLES = [
@@ -66,7 +67,7 @@ export function guessStemRole(name) {
   return 'other';
 }
 
-export const newFiles = () => ({ tabs: [], stems: [], video: null, footage: [] });
+export const newFiles = () => ({ tabs: [], stems: [], video: null, footage: [], playthroughs: [] });
 
 /** Fill in what an older or hand-edited save is missing; drop broken entries. */
 export function normalizeFiles(raw) {
@@ -84,6 +85,20 @@ export function normalizeFiles(raw) {
     // savedAt: when that was saved (older saves have no date)
     video: ok(f.video) ? { mediaId: f.video.mediaId, offset: Number.isFinite(+f.video.offset) ? +f.video.offset : 0, ...(typeof f.video.savedAt === 'string' && f.video.savedAt ? { savedAt: f.video.savedAt } : {}) } : null,
     footage: (Array.isArray(f.footage) ? f.footage : []).filter(ok).map((c) => ({ id: typeof c.id === 'string' ? c.id : mid('clip'), mediaId: c.mediaId, note: String(c.note || '') })),
+    ...normalizePlaythroughFields(f),
+  };
+}
+
+/**
+ * Playthrough videos (see playthrough.js): the list, the default one and "use its sound as the song". Older saves
+ * have none of it and get none (the song file stays the song).
+ */
+function normalizePlaythroughFields(f) {
+  const playthroughs = normalizePlaythroughs(f.playthroughs);
+  return {
+    playthroughs,
+    ...(playthroughs.some((x) => x.id === f.playthroughDefault) ? { playthroughDefault: f.playthroughDefault } : {}),
+    ...(f.videoAudio === true && playthroughs.length ? { videoAudio: true } : {}),
   };
 }
 
@@ -130,13 +145,14 @@ export function setVideo(song, rec) {
 export function fileCounts(song) {
   const f = { ...newFiles(), ...(song.files || {}) };
   const video = f.video ? 1 : 0;
-  return { tabs: f.tabs.length, stems: f.stems.length, video, footage: f.footage.length, total: f.tabs.length + f.stems.length + video + f.footage.length };
+  const playthroughs = (f.playthroughs || []).length;
+  return { tabs: f.tabs.length, stems: f.stems.length, video, footage: f.footage.length, playthroughs, total: f.tabs.length + f.stems.length + video + f.footage.length + playthroughs };
 }
 
 /** Every media id a song points at (song file, stems, video, footage), without repeats. */
 export function songMediaIds(song) {
   const f = { ...newFiles(), ...(song.files || {}) };
-  return [...new Set([song.audioId, ...f.tabs.map((t) => t.mediaId), ...f.stems.map((s) => s.mediaId), f.video?.mediaId, ...f.footage.map((c) => c.mediaId)].filter(Boolean))];
+  return [...new Set([song.audioId, ...f.tabs.map((t) => t.mediaId), ...f.stems.map((s) => s.mediaId), f.video?.mediaId, ...f.footage.map((c) => c.mediaId), ...(f.playthroughs || []).map((x) => x.mediaId)].filter(Boolean))];
 }
 
 /**
@@ -151,9 +167,10 @@ export function studioSongFiles(songs, info) {
       const tabs = f.tabs.map((t) => info(t.mediaId)).filter(Boolean);
       const footage = f.footage.map((c) => info(c.mediaId) && { ...info(c.mediaId), note: c.note }).filter(Boolean);
       const stems = groupStems(f.stems).flatMap((g) => g.stems).map((st) => info(st.mediaId) && { ...info(st.mediaId), role: st.role, label: stemName(st, info(st.mediaId).name) }).filter(Boolean);
-      return { id: s.id, title: s.title, releaseDate: s.releaseDate || '', video: video || null, footage, stems, tabs };
+      const playthroughs = (f.playthroughs || []).map((x) => info(x.mediaId) && { ...info(x.mediaId), label: playthroughName(x, info(x.mediaId).name), ptId: x.id, pairs: x.pairs.length }).filter(Boolean);
+      return { id: s.id, title: s.title, releaseDate: s.releaseDate || '', video: video || null, footage, stems, tabs, playthroughs };
     })
-    .filter((s) => s.video || s.footage.length || s.stems.length || s.tabs.length)
+    .filter((s) => s.video || s.footage.length || s.stems.length || s.tabs.length || s.playthroughs.length)
     .sort((a, b) => (b.releaseDate || '').localeCompare(a.releaseDate || '') || a.title.localeCompare(b.title));
 }
 
@@ -168,7 +185,9 @@ export function studioSongContext(m, { songId = '', audioId = '', info = () => n
   const all = (m && m.songs) || [];
   const rec = audioId ? info(audioId) : null;
   const song = (songId && all.find((s) => s.id === songId)) || (rec && findSong(all, rec)) || null;
-  const songs = all.filter((s) => s.audioId && info(s.audioId)).map((s) => ({ id: s.id, title: s.title, mediaId: s.audioId }));
+  // the song's sound is its song file, or the playthrough's own sound when the song uses that instead
+  const has = (id) => !!info(id);
+  const songs = all.filter((s) => songAudioId(s, has) && info(songAudioId(s, has))).map((s) => ({ id: s.id, title: s.title, mediaId: songAudioId(s, has) }));
   const f = song && song.files ? song.files : null;
   const stems = f
     ? groupStems(f.stems).flatMap((g) => g.stems).filter((st) => info(st.mediaId)).map((st) => ({ mediaId: st.mediaId, role: st.role, label: `${stemRoleLabel(st.role)}: ${stemName(st, info(st.mediaId).name)}` }))

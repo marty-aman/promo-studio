@@ -15,6 +15,7 @@ import { pitchStats } from './press.js';
 import { linksSection } from './page-links.js';
 import { filesTab } from './page-files.js';
 import { fileCounts, videoDone, videoStatusLabel } from './files.js';
+import { songAudioId } from '../playthrough.js';
 import { newCover, tidyLength } from './covers.js';
 import { setlistTimes } from './setlist.js';
 import { sectionsTab } from './page-sections.js';
@@ -291,7 +292,7 @@ function overviewTab(ctx, song, S) {
         f.text(`bpm-${song.id}`, 'BPM', song.bpm, S((s, v) => (s.bpm = v)), { type: 'number' }),
         f.text(`key-${song.id}`, 'Key', song.key, S((s, v) => (s.key = v)), { placeholder: 'e.g. Drop C, D minor' }),
         (() => {
-          const fileLen = song.audioId ? ctx.studio.mediaInfo(song.audioId)?.duration : 0;
+          const fileLen = songAudioId(song) ? ctx.studio.mediaInfo(songAudioId(song))?.duration : 0;
           return f.text(`len-${song.id}`, 'Length', song.length, S((s, v) => (s.length = parseTime(v) ? fmtTime(parseTime(v)) : v.trim())), { placeholder: fileLen ? `${fmtTime(fileLen)} (from the file)` : 'e.g. 3:45 (for setlists)', hint: song.length && !parseTime(song.length) ? 'Type it like 3:45.' : '' });
         })(),
       ),

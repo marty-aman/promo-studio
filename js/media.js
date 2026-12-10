@@ -304,6 +304,9 @@ export function drumHitsFromStem(rec, sensitivity, onReady) {
 export async function ensureLayerAnalyses(p, { onLoad = null } = {}) {
   await ensureProjectMedia(p, onLoad);
   await primeClipElements(p);
+  // a song that is a video (a playthrough used as the song): its sound is read once so the mix and the analyses have it
+  const songRec = p.song && media.get(p.song.mediaId);
+  if (songRec && songRec.kind === 'video') await new Promise((done) => videoWaveform(songRec, done) !== 'pending' && done());
   const jobs = [];
   for (const l of p.layers || []) {
     if (l.visible === false) continue;
