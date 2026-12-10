@@ -76,6 +76,7 @@ import { fastSupport } from './fastexport.js';
 import { speedRatio, codecLabel } from './exportplan.js';
 import { exportRangePanel } from './panel-exportrange.js';
 import { multiRangePanel } from './panel-multirange.js';
+import { rangeTokenHint } from './rangetoken-ui.js';
 import { resolveRange, shiftCues } from './exportrange.js';
 import { exportAdvice, exportEnv, keepAwake } from './mobilelogic.js';
 import { SAFE_CHOICES, videoLayers, planMoveTo, applyLayerMove } from './studioedit.js';
@@ -3634,11 +3635,13 @@ export function createPanels({ store, engine, ui }) {
         if (x) fn(x, v);
       };
       const get = () => store.get().texts.find((x) => x.id === sel.id) || {};
+      const textField = b.text('Text', () => get().text, T((x, v) => (x.text = v)), { multiline: true, rows: 2 });
       return h(
         'div',
         {},
         h('div', { class: 'insp-title' }, icon('type', 16), h('span', {}, 'Text overlay')),
-        b.text('Text', () => get().text, T((x, v) => (x.text = v)), { multiline: true, rows: 2 }),
+        textField,
+        rangeTokenHint(textField),
         h('div', { class: 'grid2' }, b.number('Start (s)', () => get().start, T((x, v) => ((x.start = v), x.end <= v && (x.end = v + 0.5))), { min: 0, step: 0.05 }), b.number('End (s)', () => get().end, T((x, v) => (x.end = Math.max(x.start + 0.1, v))), { min: 0, step: 0.05 })),
         fontField(b, 'Font', () => get().font, T((x, v) => (x.font = v))),
         b.select('Entrance', () => get().animation, T((x, v) => (x.animation = v)), ANIMATIONS.filter(([k]) => k !== 'karaoke')),

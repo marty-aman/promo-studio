@@ -4,6 +4,7 @@
 import { h, button, toast, field, section, icon } from './dom.js';
 import { clockTime, secFrame, parseSeek } from './timecode.js';
 import { ST_POSITIONS, ST_STYLES } from './sectiontext.js';
+import { rangeTokenHint } from './rangetoken-ui.js';
 import { exportVideo } from './engine.js';
 import { ensureLayerAnalyses, media } from './media.js';
 import { zipStore } from './batch.js';
@@ -147,6 +148,7 @@ export function multiRangePanel({ store, engine, ui, manager, opts, refresh }) {
       h('div', { class: 'mr-times' }, field('Start', side('start'), h('span', { class: 'muted tiny' }, `${secFrame(v.start)} (seconds.frame)`)), field('End', side('end'), h('span', { class: 'muted tiny' }, `${secFrame(v.end)} (seconds.frame)`))),
       h('div', { class: 'mr-opts' }, capSel, ecSel),
       capText,
+      capText ? rangeTokenHint(capText, busy) : null,
       v.error ? h('p', { class: 'mr-bad', role: 'alert' }, `${rangeName(r, i)} ${v.error}`) : h('p', { class: 'muted tiny' }, `${clockTime(v.length)} long`),
     );
     rowEl.addEventListener('click', (e) => {
@@ -221,7 +223,8 @@ export function multiRangePanel({ store, engine, ui, manager, opts, refresh }) {
       'div',
       { class: 'mr-defaults' },
       h('h4', {}, 'For every range'),
-      field('Caption', capText, h('span', { class: 'muted tiny' }, '{label}, {n}, {total}, {song} (the project name), {artist}, {date} and {countdown} are filled in. Empty: no caption.')),
+      field('Caption', capText, h('span', { class: 'muted tiny' }, '{x} (the range number), {label}, {total}, {song} (the project name), {artist}, {date} and {countdown} are filled in. Empty: no caption.')),
+      rangeTokenHint(capText),
       h('div', { class: 'grid2' }, field('Position', pos), field('Style', style)),
       field('Shows for', shows),
       h('label', { class: 'toggle' }, ecDefault, h('span', {}, 'Add the end card after each range')),
