@@ -6,9 +6,9 @@ import { createHash } from 'node:crypto';
 import { newProject, normalizeProject } from '../js/state.js';
 import { audioPlan } from '../js/exportplan.js';
 import { layoutClips } from '../js/core.js';
-import { linkClipAudio, syncLinked, unlinkBlock, unlinkClip, wantsLinkedAudio, linkedGroups, linkedSilent, blockOf, findLinkedClip } from '../js/linkedaudio.js';
+import { desyncBlock, resyncBlock, isSynced, offsetWords, linkClipAudio, syncLinked, unlinkBlock, unlinkClip, wantsLinkedAudio, linkedGroups, linkedSilent, blockOf, findLinkedClip } from '../js/linkedaudio.js';
 import { splitClipAt, splitItem, duplicateItem, copyItem, pasteItem } from '../js/studioedit.js';
-import { applyMove, deleteGroup, copyGroup, pasteGroup } from '../js/multimove.js';
+import { applyMove, planMove, deleteGroup, copyGroup, pasteGroup } from '../js/multimove.js';
 
 let n = 0;
 const mk = (p) => `${p}${++n}`;
@@ -74,17 +74,17 @@ test('move, reorder, trim and speed: the block follows its clip', () => {
   assert.equal(blk(d, 'o1').start, 10);
 });
 
-test('the clip’s own group move takes its block along, and a block moved alone is cut loose', () => {
+test('the clip’s own group move takes its block along, and a linked block alone is refused', () => {
   const d = linked();
   applyMove(d, [{ type: 'clip', id: 'o1' }, { type: 'audio', id: blk(d, 'o1').id }], { delta: 2 });
   assert.equal(blk(d, 'o1').start, 5);
   assert.ok(blk(d, 'o1').linkId, 'moved with its clip: still linked');
   const a = blk(d, 'o1');
+  const plan = planMove(d, [{ type: 'audio', id: a.id }], 1);
+  assert.match(plan.error, /Desync audio/, 'a linked sound alone is refused, with the way out');
   applyMove(d, [{ type: 'audio', id: a.id }], { delta: 1 });
-  assert.equal(a.start, 6);
-  assert.equal(a.linkId, undefined, 'alone: unlinked');
-  assert.equal(d.layers[0].clips[0].linkId, undefined);
-  assert.equal(d.layers[0].clips[0].start, 5);
+  assert.equal(a.start, 5, 'applyMove leaves it with its clip');
+  assert.ok(a.linkId);
 });
 
 test('split: both halves have their own block and new linkIds', () => {

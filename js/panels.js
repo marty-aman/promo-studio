@@ -64,8 +64,8 @@ import { handTimedCount, wordsStale, clearHandWords } from './wordtiming.js';
 
 const themeState = { motion: false };
 import { ensureLayerAnalyses, videoWaveform } from './media.js';
-import { linkNewClip, linkAudioToggle, clipSoundSection, linkedBlockNote, unlinkFor } from './panel-linkedaudio.js';
-import { syncLinked } from './linkedaudio.js';
+import { linkNewClip, linkAudioToggle, clipSoundSection, linkedBlockNote } from './panel-linkedaudio.js';
+import { syncLinked, isSynced } from './linkedaudio.js';
 import { syncPoint, autoLineUp, describeSyncPoint, inForSyncPoint } from './clipsync.js';
 import { savedOn, sameVideoSync } from './songsync.js';
 import { placeIn, placeOnPoint, pointToDirection, directionToPoint } from './clipplace.js';
@@ -3628,9 +3628,9 @@ export function createPanels({ store, engine, ui }) {
     if (sel.type === 'audio') {
       const a = p.audioTracks.find((x) => x.id === sel.id);
       if (!a) return buildProjectInspector(b);
-      const A = (fn, own = false) => (d, v) => {
+      const A = (fn) => (d, v) => {
         const x = d.audioTracks.find((y) => y.id === sel.id);
-        if (x) (own && unlinkFor(d, x), fn(x, v)); // own: a timing edit cuts a linked block loose from its clip
+        if (x) fn(x, v);
       };
       const get = () => store.get().audioTracks.find((x) => x.id === sel.id) || {};
       const rec = media.get(a.mediaId);
@@ -3639,12 +3639,13 @@ export function createPanels({ store, engine, ui }) {
         {},
         h('div', { class: 'insp-title' }, icon('music', 16), h('span', {}, rec ? rec.name : 'Audio')),
         linkedBlockNote({ store, a }),
-        h('div', { class: 'grid2' }, b.number('Starts at (s)', () => get().start, A((x, v) => (x.start = v), true), { min: 0, step: 0.05 }), b.number('Length (s)', () => get().duration, A((x, v) => (x.duration = Math.min(v, (rec?.duration || v) - x.in)), true), { min: 0.2, step: 0.05 })),
-        b.number('From (s into the file)', () => get().in, A((x, v) => (x.in = Math.min(v, Math.max(0, (rec?.duration || 0) - 0.2))), true), { min: 0, step: 0.05 }),
+        // a sound linked to its clip takes its timing from the clip: its own timing fields come with Desync audio
+        isSynced(p, a) ? null : h('div', { class: 'grid2' }, b.number('Starts at (s)', () => get().start, A((x, v) => (x.start = v)), { min: 0, step: 0.05 }), b.number('Length (s)', () => get().duration, A((x, v) => (x.duration = Math.min(v, (rec?.duration || v) - x.in))), { min: 0.2, step: 0.05 })),
+        isSynced(p, a) ? null : b.number('From (s into the file)', () => get().in, A((x, v) => (x.in = Math.min(v, Math.max(0, (rec?.duration || 0) - 0.2)))), { min: 0, step: 0.05 }),
         b.range('Volume', () => get().volume, A((x, v) => (x.volume = v)), { min: 0, max: 1.5, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` }),
         h('div', { class: 'grid2' }, b.number('Fade in (s)', () => get().fadeIn, A((x, v) => (x.fadeIn = v)), { min: 0, step: 0.1 }), b.number('Fade out (s)', () => get().fadeOut, A((x, v) => (x.fadeOut = v)), { min: 0, step: 0.1 })),
         rec ? section('Captions', speechCaptionsFor(sel, speechEnv(sel))) : null,
-        button('Move to playhead', () => store.update(A((x) => (x.start = +engine.t.toFixed(2)), true)), { variant: 'sm' }),
+        isSynced(p, a) ? null : button('Move to playhead', () => store.update(A((x) => (x.start = +engine.t.toFixed(2)))), { variant: 'sm' }),
         iconButton('trash', 'Delete audio track', () => ui.deleteSelection(), 'ghost danger'),
       );
     }

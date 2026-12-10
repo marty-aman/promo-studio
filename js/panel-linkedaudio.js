@@ -3,7 +3,7 @@
 import { h, button, toast, section } from './dom.js';
 import { loadSettings, saveSettings, findClip } from './state.js';
 import { media } from './media.js';
-import { linkClipAudio, wantsLinkedAudio, unlinkClip, unlinkBlock, blockOf, findLinkedClip } from './linkedaudio.js';
+import { linkClipAudio, wantsLinkedAudio, blockOf, findLinkedClip, desyncBlock, resyncBlock, offsetWords } from './linkedaudio.js';
 
 /** "Add each video's sound as its own audio layer" (on unless turned off in the Audio tab). */
 export const linkAudioOn = () => loadSettings().linkAudio !== false;
@@ -33,10 +33,12 @@ export function clipSoundSection({ store, ui, sel, volume }) {
   if (block) {
     return section(
       'Clip sound',
-      h('p', { class: 'muted small' }, 'This clip’s sound is on its own audio layer under it. It moves and trims with the clip. Change its volume, fades and mute on that layer.'),
+      h('p', { class: 'muted small', 'data-k': 'link-state' }, block.desync
+        ? 'Desynced: this clip’s sound is on its own audio layer and moves and trims on its own. Re-sync snaps it back to the video.'
+        : 'Linked: this clip’s sound is on its own audio layer under it and moves, trims and splits with the clip. Change its volume, fades and mute on that layer.'),
       h('div', { class: 'row wrap' },
         button('Select the sound', () => ui.select({ type: 'audio', id: block.id }), { iconName: 'music', variant: 'sm' }),
-        button('Unlink', () => (store.update((d) => unlinkClip(d, sel.id)), toast('Unlinked: the sound stays where it is and no longer follows this clip.')), { iconName: 'unlock', variant: 'sm', title: 'Move or trim the sound and the clip separately' }),
+        desyncButton(store, { clipId: sel.id }),
       ),
     );
   }
@@ -63,13 +65,47 @@ export function splitSound(store, clipId) {
 export function linkedBlockNote({ store, a }) {
   const p = store.get();
   if (!a.linkId || !findLinkedClip(p, a.linkId)) return null;
-  return h('div', { class: 'linked-note' },
-    h('p', { class: 'muted small' }, 'Linked to its clip: it moves and trims with the clip. Dragging or trimming this block, or changing its timing here, cuts it loose so you can start the sound early or late (a J or L cut).'),
-    button('Unlink', () => (store.update((d) => unlinkBlock(d, d.audioTracks.find((x) => x.id === a.id))), toast('Unlinked.')), { iconName: 'unlock', variant: 'sm' }),
+  return h('div', { class: 'linked-note', 'data-k': 'link-state' },
+    h('p', { class: 'muted small' }, a.desync
+      ? 'Desynced: this sound moves and trims on its own. Re-sync snaps it back to its clip’s start, trim and speed.'
+      : SYNCED_HINT),
+    desyncButton(store, { blockId: a.id }),
   );
 }
 
-/** For a timing edit of a linked block in the inspector: cut it loose first. */
-export function unlinkFor(d, a) {
-  if (a && a.linkId) unlinkBlock(d, a);
+/** Why a synced sound does not move or trim on its own (shown instead of a silent refusal). */
+export const SYNCED_HINT = 'This sound is linked to its clip: move or trim the clip and it follows. Choose Desync audio to move or trim the sound on its own.';
+
+/**
+ * Desync or re-sync the sound of a block (blockId) or of a clip (clipId): one undo step each. Desync lets the
+ * sound move and trim alone; Re-sync snaps it back to its clip and says what it undid.
+ */
+export function toggleDesync(store, { blockId = null, clipId = null }) {
+  const p = store.get();
+  const clip = clipId ? findClip(p, clipId).clip : null;
+  const a = blockId ? p.audioTracks.find((x) => x.id === blockId) : blockOf(p, clip);
+  if (!a || !a.linkId || !findLinkedClip(p, a.linkId)) return false;
+  if (!a.desync) {
+    store.update((d) => desyncBlock(d, d.audioTracks.find((x) => x.id === a.id)));
+    toast('Audio desynced: the sound now moves and trims on its own. Re-sync snaps it back to the video.');
+    return true;
+  }
+  let undone = null;
+  store.update((d) => {
+    undone = resyncBlock(d, d.audioTracks.find((x) => x.id === a.id));
+  });
+  toast(`Re-synced: the sound was ${offsetWords(undone.startOff, undone.inOff)}; it is back on the video’s start.`);
+  return true;
+}
+
+/** The Desync audio / Re-sync button for a linked pair (null when there is none). */
+export function desyncButton(store, ids) {
+  const p = store.get();
+  const a = ids.blockId ? p.audioTracks.find((x) => x.id === ids.blockId) : blockOf(p, findClip(p, ids.clipId).clip);
+  if (!a || !a.linkId || !findLinkedClip(p, a.linkId)) return null;
+  return button(a.desync ? 'Re-sync audio' : 'Desync audio', () => toggleDesync(store, ids), {
+    iconName: a.desync ? 'link' : 'unlink',
+    variant: 'sm',
+    title: a.desync ? 'Snap the sound back to the video’s start, trim and speed' : 'Let the sound move and trim on its own (a J or L cut, or to line it up by hand)',
+  });
 }

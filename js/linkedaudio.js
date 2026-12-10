@@ -28,11 +28,14 @@ export const blockOf = (d, clip) => (clip && clip.linkId ? (d.audioTracks || [])
 /** True when the project has any linked block (the cheap check every edit path starts with). */
 export const hasLinks = (d) => (d.audioTracks || []).some((a) => a.linkId);
 
-/** Make every linked block follow its clip (start, source in-point, length, speed). A project with no links is not touched. */
+/**
+ * Make every linked block follow its clip (start, source in-point, length, speed). A project with no links is not
+ * touched, and a block the user chose to desync (a.desync) is left where it is until it is re-synced.
+ */
 export function syncLinked(d) {
   if (!hasLinks(d)) return d;
   for (const a of d.audioTracks) {
-    const f = a.linkId && findLinkedClip(d, a.linkId);
+    const f = a.linkId && !a.desync && findLinkedClip(d, a.linkId);
     if (!f) continue;
     a.start = r3(f.start);
     a.in = f.clip.in || 0;
@@ -122,11 +125,44 @@ export function linkClipAudio(d, clipId, makeId = uid) {
   return block;
 }
 
+/** Linked and following its clip (not desynced): the sound that moves and trims only with its clip. */
+export const isSynced = (d, a) => !!(a && a.linkId && !a.desync && findLinkedClip(d, a.linkId));
+
+/** Desync: the pair stays together (delete, hide, mute) but the sound moves and trims on its own. */
+export function desyncBlock(d, a) {
+  if (!a || !a.linkId || a.desync || !findLinkedClip(d, a.linkId)) return false;
+  a.desync = true;
+  return true;
+}
+
+/** How far a block sat from its clip, in words (what a re-sync undid). */
+export function offsetWords(startOff, inOff = 0) {
+  const w = (x) => `${Math.abs(x).toFixed(2)} s`;
+  const parts = [];
+  if (Math.abs(startOff) >= 0.005) parts.push(`${w(startOff)} ${startOff > 0 ? 'later' : 'earlier'} than the video`);
+  if (Math.abs(inOff) >= 0.005) parts.push(`${w(inOff)} ${inOff > 0 ? 'further into' : 'earlier in'} the file`);
+  return parts.length ? parts.join(', ') : 'already in line with the video';
+}
+
+/**
+ * Re-sync: snap the sound back to its clip (start, in-point, length, speed). Returns { startOff, inOff } (what it
+ * undid: seconds the sound was later / further into its file than the clip) or null when it was not desynced.
+ */
+export function resyncBlock(d, a) {
+  const f = a && a.linkId && a.desync && findLinkedClip(d, a.linkId);
+  if (!f) return null;
+  const out = { startOff: r3(a.start - f.start), inOff: r3((a.in || 0) - (f.clip.in || 0)) };
+  delete a.desync;
+  syncLinked(d);
+  return out;
+}
+
 /** Cut the link both ways (the block keeps its sound and the clip stays muted). Safe to call on anything. */
 export function unlinkBlock(d, a) {
   if (!a || !a.linkId) return false;
   const id = a.linkId;
   delete a.linkId;
+  delete a.desync;
   const f = findLinkedClip(d, id);
   if (f) delete f.clip.linkId;
   return true;
@@ -145,6 +181,13 @@ export function unlinkClip(d, clipId) {
 /** The clip was split in two (parts replaced it in the draft): each half gets its own block and a new linkId. */
 export function splitLinked(d, linkId, parts, makeId = uid) {
   const old = linkId && (d.audioTracks || []).find((a) => a.linkId === linkId);
+  if (old && old.desync) {
+    // a desynced sound has its own timing, so it can't be cut where the clip is: it stays whole, loose from both halves
+    delete old.linkId;
+    delete old.desync;
+    for (const p of parts) delete p.linkId;
+    return;
+  }
   if (!old) {
     for (const p of parts) delete p.linkId;
     return;
@@ -177,7 +220,9 @@ export function pasteLinked(d, newClips, blocks, makeId = uid) {
     }
     const linkId = makeId('lnk');
     c.linkId = linkId;
-    d.audioTracks.push({ ...copy(src), id: makeId('aud'), linkId });
+    const b = { ...copy(src), id: makeId('aud'), linkId };
+    delete b.desync; // a copy starts in line with its clip
+    d.audioTracks.push(b);
   }
   syncLinked(d);
 }

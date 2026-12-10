@@ -2,7 +2,8 @@
 import { layoutClips, songToTimeline, timelineToSong, snap, clamp, formatTime, maxClipDuration, ctaText, hasSongParts } from './core.js';
 import { media, videoWaveform } from './media.js';
 import { waveLabel } from './wavestate.js';
-import { linkedGroups, linkedRowVis, syncLinked, unlinkBlock } from './linkedaudio.js';
+import { linkedGroups, linkedRowVis, syncLinked, isSynced, blockOf, findLinkedClip } from './linkedaudio.js';
+import { toggleDesync, SYNCED_HINT } from './panel-linkedaudio.js';
 import { isVisible, findClip } from './state.js';
 import { OFF_KEY, isOff } from './itemoff.js';
 import { h, icon, toast } from './dom.js';
@@ -233,8 +234,19 @@ export function createTimeline({ root, store, engine, ui }) {
       off: !!a.disabled,
     });
     if (!el || !rec) return el;
-    el.title = `${el.title}: linked to its clip. Drag or trim this block to cut the sound loose from the clip (a J or L cut).`;
-    el.prepend(h('span', { class: 'tl-chain', 'aria-hidden': 'true' }, icon('link', 11)));
+    const off = !!a.desync;
+    el.title = off ? `${el.title}: desynced from its clip. Click the broken chain to re-sync it.` : `${el.title}: linked to its clip, so it moves and trims with it. Click the chain to desync it.`;
+    el.classList.toggle('desynced', off);
+    // the chain: click to desync (broken chain) or re-sync; one undo step either way
+    el.prepend(h('button', {
+      type: 'button',
+      class: `tl-chain${off ? ' broken' : ''}`,
+      title: off ? 'Desynced: click to re-sync with the video' : 'Linked: click to desync the audio from the video',
+      'aria-label': off ? 'Re-sync audio with the video' : 'Desync audio from the video',
+      'aria-pressed': off ? 'true' : 'false',
+      onpointerdown: (e) => e.stopPropagation(),
+      onclick: (e) => (e.stopPropagation(), toggleDesync(store, { blockId: a.id })),
+    }, icon(off ? 'unlink' : 'link', 12)));
     const state = rec.kind === 'video' && !rec.peaks ? videoWaveform(rec, () => {
       cancelAnimationFrame(waveRedraw);
       waveRedraw = requestAnimationFrame(() => render());
@@ -891,6 +903,7 @@ export function createTimeline({ root, store, engine, ui }) {
       item('Duplicate', () => ui.duplicate()),
       item('Copy', () => ui.copy()),
       kind === 'oclip' ? layerMenuItems(id, item) : null,
+      desyncMenuItem(kind, id, item),
       ui.toggleOff ? item(isOff(store.get(), selFor(kind, id)) ? `Turn on (${OFF_KEY})` : `Turn off (${OFF_KEY})`, () => ui.toggleOff([selFor(kind, id)])) : null,
       item('Settings', () => ui.openSettings && ui.openSettings()),
       item('Delete', () => ui.deleteSelection(), 'danger'),
@@ -900,6 +913,15 @@ export function createTimeline({ root, store, engine, ui }) {
     if (r.bottom > innerHeight) menu.style.top = `${Math.max(4, innerHeight - r.height - 4)}px`;
     if (r.right > innerWidth) menu.style.left = `${Math.max(4, innerWidth - r.width - 4)}px`;
     setTimeout(() => document.addEventListener('pointerdown', outside, true), 0);
+  }
+  /** "Desync audio" / "Re-sync audio" in the menu of a clip with linked sound, or of that sound; nothing for anything else. */
+  function desyncMenuItem(kind, id, item) {
+    const p = store.get();
+    const a = kind === 'audio' ? p.audioTracks.find((x) => x.id === id) : kind === 'clip' || kind === 'oclip' ? blockOf(p, findClip(p, id).clip) : null;
+    if (!a || !a.linkId || !findLinkedClip(p, a.linkId)) return null;
+    const b = item(a.desync ? 'Re-sync audio with the video' : 'Desync audio from the video', () => toggleDesync(store, { blockId: a.id }));
+    b.dataset.desync = a.desync ? 'off' : 'on';
+    return b;
   }
   /** "Move to layer" in a clip's menu: every video layer, top first (the one it is on is ticked), and a new one. */
   function layerMenuItems(id, item) {
@@ -1161,16 +1183,22 @@ export function createTimeline({ root, store, engine, ui }) {
       const o = drag.orig;
       const rec = media.get(o.mediaId);
       const srcDur = rec ? rec.duration : Infinity;
+      const sp = o.speed || 1;
+      const live = store.get().audioTracks.find((x) => x.id === drag.id);
+      if (live && isSynced(store.get(), live)) {
+        // a linked sound follows its clip: say how to move it alone, once per drag, and change nothing
+        if (!drag.told) (drag.told = true), toast(SYNCED_HINT);
+        return;
+      }
       store.update((d) => {
         const a = d.audioTracks.find((x) => x.id === drag.id);
         if (!a) return;
-        if (a.linkId && unlinkBlock(d, a)) toast('Sound cut loose from its clip. It moves and trims on its own now.');
         if (drag.op === 'move') a.start = +Math.max(0, snapT(o.start + dt, o.id)).toFixed(3);
-        else if (drag.op === 'trim-r') a.duration = +clamp(snapT(o.start + o.duration + dt, o.id) - o.start, 0.2, srcDur - o.in).toFixed(3);
+        else if (drag.op === 'trim-r') a.duration = +clamp(snapT(o.start + o.duration + dt, o.id) - o.start, 0.2, (srcDur - o.in) / sp).toFixed(3);
         else {
-          const d2 = clamp(dt, Math.max(-o.in, -o.start), o.duration - 0.2);
+          const d2 = clamp(dt, Math.max(-o.in / sp, -o.start), o.duration - 0.2);
           a.start = +(o.start + d2).toFixed(3);
-          a.in = +(o.in + d2).toFixed(3);
+          a.in = +(o.in + d2 * sp).toFixed(3);
           a.duration = +(o.duration - d2).toFixed(3);
         }
       }, key);

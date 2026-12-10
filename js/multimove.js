@@ -5,7 +5,7 @@ import { layoutClips, songToTimeline, timelineToSong, clamp } from './core.js';
 import { findClip } from './state.js';
 import { copyItem, pasteItem } from './studioedit.js';
 import { markTimed } from './manager/lyrictiming.js';
-import { syncLinked, unlinkBlock, findLinkedClip, removeLinkedBlocks, dropDanglingLinks, allClips } from './linkedaudio.js';
+import { syncLinked, isSynced, findLinkedClip, removeLinkedBlocks, dropDanglingLinks, allClips } from './linkedaudio.js';
 
 const r3 = (n) => +n.toFixed(3);
 const EPS = 1e-6;
@@ -105,6 +105,11 @@ export function spans(p, group) {
 export function planMove(p, group, dt, { slot = 0 } = {}) {
   const sp = spans(p, group);
   if (!sp.length) return { delta: 0 };
+  for (const g of group) {
+    const a = g.type === 'audio' && (p.audioTracks || []).find((x) => x.id === g.id);
+    const f = a && isSynced(p, a) && findLinkedClip(p, a.linkId);
+    if (f && !group.some((o) => o.type === 'clip' && o.id === f.clip.id)) return { delta: 0, error: 'This sound is linked to its clip. Move the clip, or choose Desync audio to move the sound on its own.' };
+  }
   let lo = -Infinity;
   let hi = Infinity;
   for (const s of sp) {
@@ -166,8 +171,8 @@ export function applyMove(d, group, plan) {
       const a = d.audioTracks.find((x) => x.id === sel.id);
       if (!a) continue;
       // a linked block moved without its clip is cut loose from it (a J or L cut); with its clip it just follows it
-      const f = a.linkId && findLinkedClip(d, a.linkId);
-      if (a.linkId && !(f && group.some((g) => g.type === 'clip' && g.id === f.clip.id))) unlinkBlock(d, a);
+      // a synced linked block only moves with its clip (syncLinked below); a desynced one moves alone
+      if (isSynced(d, a)) continue;
       a.start = r3(Math.max(0, a.start + delta));
     } else if (sel.type === 'layer') {
       const L = d.layers.find((x) => x.id === sel.id);
