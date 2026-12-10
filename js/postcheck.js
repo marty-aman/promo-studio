@@ -25,7 +25,7 @@ export function postCheck(p) {
   if (p.aspect !== '9:16' && p.aspect !== 'canvas') add('aspect', 'bad', 'Not vertical', 'Reels, TikTok and Shorts favour original 9:16 video. Other shapes get bars or are cropped.', { kind: 'aspect' });
 
   // the basics
-  if (!p.song) add('song', 'bad', 'No song', 'A music promo needs your track so people can find and use the sound.', { kind: 'tab', tab: 'audio' });
+  if (!p.song) add('song', 'tip', 'No soundtrack', 'An edit works without a song. For a music promo, add your track so people can find and use the sound.', { kind: 'tab', tab: 'audio' });
   if (!clips.length && !layers.some((L) => L.type === 'video')) add('footage', 'bad', 'No footage', 'Add clips of the band. Real performance footage beats text on a background.', { kind: 'tab', tab: 'video' });
 
   // hook in the first 1.5 s

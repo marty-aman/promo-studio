@@ -114,6 +114,7 @@ import { searchFreesound, FS_LICENSES, FS_DURATIONS, FS_SORTS, FREESOUND_KEY_URL
 
 import { isNewProject, applyAutoLength, firstClipSeconds, songSeconds, batchItems, batchLabel } from './projectlength.js';
 import { askProjectLength } from './projectlength-ui.js';
+import { removeSoundtrack } from './songlink.js';
 import { h, icon, button, iconButton, toast, download, pickFiles, field, section, fold, setFold, keyBox, Binder, onDateCommit } from './dom.js';
 
 const fontOptions = () => [
@@ -225,6 +226,7 @@ export function createPanels({ store, engine, ui }) {
       store.update((d) => {
         if (autoLength !== false && isNewProject(d)) lengthMsg = applyAutoLength(d, typeof autoLength === 'number' ? autoLength : songSeconds(rec), lengthFrom || rec.name); // a new project takes the song's length
         d.song = { mediaId: rec.id, offset: 0, volume: 1, fadeIn: 0.3, fadeOut: 1.2 };
+        if (d.layerVis && d.layerVis.song === false) delete d.layerVis.song; // a new soundtrack is not hidden
         // a detected tempo belongs to the old song; one you set or took from the song stays, laid out over the new one
         d.beats = d.beats && d.beats.source ? gridFromBpm(d.beats.bpm, d.beats.first, gridLength(d, rec.duration), d.beats.source) : null;
       });
@@ -2280,7 +2282,7 @@ export function createPanels({ store, engine, ui }) {
     songSel.addEventListener('change', () => {
       const v = songSel.value;
       if (v.startsWith('song:')) ui.chooseSong(v.slice(5));
-      else if (!v) store.update((d) => (d.song = null));
+      else if (!v) store.update((d) => removeSoundtrack(d));
       ui.refreshPanels(true);
       // then: which part of the song is the video of?
       if (v.startsWith('song:') && ui.openSongPart && store.get().song) setTimeout(() => ui.openSongPart(), 0);
