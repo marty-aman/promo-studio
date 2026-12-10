@@ -1965,3 +1965,17 @@ body.touch .tl-legend select.lg-theme { height: 32px; }
 .tl-legend .lg-fx { flex: none; height: 22px; min-height: 0; padding: 0 6px; font-size: 11px; }
 body.touch .tl-legend .lg-fx { height: 32px; padding: 0 10px; }
 .lfx-scope { margin-top: -2px; }
+
+/* template options (panel-tplopts.js) */
+.tpl-opts { width: 100%; font-size: 12px; }
+.tpl-opts > summary { cursor: pointer; color: var(--accent); padding: 2px 0; }
+.tpl-opts-body { display: flex; flex-direction: column; gap: 8px; padding: 6px 0 2px; }
+.tpl-opt { display: flex; flex-direction: column; gap: 3px; }
+.tpl-opt input[type="text"], .tpl-opt select { width: 100%; box-sizing: border-box; }
+.tpl-opt input[type="range"] { flex: 1; min-width: 0; }
+.tpl-clips { display: flex; flex-direction: column; gap: 2px; max-height: 180px; overflow: auto; }
+.tpl-clip { justify-content: space-between; }
+.tpl-clip-name { overflow-wrap: anywhere; }
+.tpl-info { min-width: 0; }
+.tpl-opts .btn { white-space: normal; text-align: left; }
+.tpl-opts .row { flex-wrap: wrap; }

@@ -3,6 +3,7 @@ import { openSongPart, partSummary, templatePartPicker, templatePartChoice, temp
 import { editSignature } from './songpart.js';
 import { ASPECTS, clipAt, layoutClips, splitClip, clamp, linesFromText, timelineToSong, songOffsetAt, uid, detectBeats, NEW_CHART_OFFSET } from './core.js';
 import { gameParts, applySongTemplate, SONG_TEMPLATES } from './songtemplates.js';
+import { savedOptions } from './tplopts.js';
 import { syncLayer } from './layersync.js';
 import { describeSyncPoint, inForSyncPoint } from './clipsync.js';
 import { savedVideoSync, setVideoSync, sameVideoSync, savedTabSync, setTabSync, sameTabSync, syncPatch, tabSyncChanges, videoSyncChange, autoSyncDecision, describeTabSync } from './songsync.js';
@@ -1816,6 +1817,8 @@ ui.addStemsToSong = (recs) => {
 };
 /** What the song templates can use for the song in the edit (null when the edit isn't one of your songs). */
 const beatsFor = new Map();
+/** The active artist's band name (the small-band intro template writes it). */
+ui.bandName = () => (manager ? manager.store.get().band.name || '' : '');
 ui.songTemplateContext = () => {
   const sc = ui.songContext();
   if (!sc || !sc.song) return sc ? { song: null } : null;
@@ -1900,7 +1903,7 @@ ui.detectSongSections = (songId) => {
 /** Make a song template, then line its highways up with the song by listening. Returns the facts, or throws. */
 ui.applySongTemplate = (id, opts = {}) => {
   // opts.part: the part of the song (null or kind 'own': the template's own pick); the Templates tab's pick by default
-  const ctx = { ...ui.songTemplateContext(), part: 'part' in opts ? opts.part : ui.templatePart(id), ...opts };
+  const ctx = { ...ui.songTemplateContext(), part: 'part' in opts ? opts.part : ui.templatePart(id), options: savedOptions(store.get(), id), ...opts };
   let facts = [];
   const key = `songtpl-${Date.now()}-${Math.random()}`; // the template and its auto-sync are one undo step
   store.update((d) => (facts = applySongTemplate(d, id, ctx)), key);
