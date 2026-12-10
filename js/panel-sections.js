@@ -64,7 +64,7 @@ export function sectionsExport({ store, engine, manager, render, seekPlay, finis
 
   const run = async () => {
     if (!chosen.length) return toast(state.how === 'cut' ? 'None of the ticked sections are in this edit.' : 'Tick at least one section.', 'error');
-    if (state.how !== 'cut' && !p.song) return toast('Choose the song in the Audio tab first.', 'error');
+    if (state.how !== 'cut' && !p.song) return toast('These need the song as the soundtrack: tick “Use as soundtrack” in the header’s Song control (or pick it in the Audio tab).', 'error');
     let folder = null;
     if (toFolder) {
       try {

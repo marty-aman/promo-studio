@@ -14,6 +14,8 @@ import { createStore, newProject, loadProject, saveProject, FONTS, findClip, loa
 import { splitItem, splitClipAt, duplicateItem, copyItem, pasteItem, safeRect, meterFill, meterHold } from './studioedit.js';
 import { liveGroup, inGroup, rowOf, allItems, planMove, applyMove, deleteGroup, copyGroup, pasteGroup, duplicateGroup } from './multimove.js';
 import { toggleOff, isOff, canTurnOff, OFF_KEY } from './itemoff.js';
+import { createSongLink } from './panel-songlink.js';
+import { linkSong, removeSoundtrack, showSoundtrack, soundtrackHidden } from './songlink.js';
 import { makeProjectFile, parseProjectFile, projectFileName, pushRecent, hasContent } from './projectfile.js';
 import { createVideoProjects } from './projects-video.js';
 import { createCompletedApi } from './completed-api.js';
@@ -140,6 +142,16 @@ const artistSel = h('select', { class: 'artist-sel', 'aria-label': 'Artist for t
 artistSel.addEventListener('change', () => applyArtist(artistSel.value));
 // what you're working on: the band and the song, in both workspaces
 const nowOn = h('button', { type: 'button', class: 'now-on', title: 'The band and song you are working on' });
+// the song you are working on (any of your songs) and whether its audio is the soundtrack: see songlink.js
+const songLink = createSongLink({
+  store,
+  songs: () => (manager ? manager.store.get().songs : []),
+  audioId: (s) => songAudioId(s, (id) => media.has(id)) || '',
+  byFile: (songs, id) => findSong(songs, media.peek(id)),
+  fileName: (id) => (media.peek(id) || {}).name || '',
+  pick: (id, o) => ui.pickSong(id, o),
+  setSoundtrack: (on) => ui.setSoundtrack(on),
+});
 const exportBtn = button('Export', () => ui.openTab('export'), { iconName: 'download', variant: 'primary' });
 // the Panes menu (all workspaces): hide or show the side panes, focus mode (F), the default layout
 const panesBtn = initPanes({ mode: () => mode, focusHosts: [stage] });
@@ -149,7 +161,7 @@ const header = h(
   h('div', { class: 'brand' }, icon('disc', 22), h('span', {}, 'Band Manager')),
   modeSwitch,
   nowOn,
-  studioOnly(nameInput, artistSel, aspectSel, undoBtn, redoBtn, saveState, relinkButton('studio')),
+  studioOnly(nameInput, artistSel, songLink.el, aspectSel, undoBtn, redoBtn, saveState, relinkButton('studio')),
   h('div', { class: 'spacer' }),
   panesBtn,
   studioOnly(
@@ -516,7 +528,7 @@ const ui = {
       if (sel.type === 'text') d.texts = d.texts.filter((c) => c.id !== sel.id);
       if (sel.type === 'audio') d.audioTracks = d.audioTracks.filter((c) => c.id !== sel.id);
       if (sel.type === 'endcard') d.endCard.enabled = false;
-      if (sel.type === 'song') d.song = null;
+      if (sel.type === 'song') removeSoundtrack(d); // hidden when lyrics, charts and beats are timed on it (songlink.js)
       if (sel.type === 'layer') d.layers = d.layers.filter((l) => l.id !== sel.id);
       if (sel.type === 'clip') d.layers.forEach((l) => l.type === 'video' && (l.clips = l.clips.filter((c) => c.id !== sel.id)));
     });
@@ -743,6 +755,7 @@ store.subscribe((p, meta) => {
   syncHeader();
   postcheck.refresh();
   if (manager && artistSel.value !== (p.artistId || '')) syncArtistSel();
+  songLink.refresh();
   saveState.textContent = 'Saving…';
   saveState.classList.remove('bad');
   savePending = true;
@@ -1761,7 +1774,7 @@ ui.onSongChosen = (rec) => fillLyrics(rec, { source: 'auto' });
 ui.songContext = () => {
   if (!manager) return null;
   const p = store.get();
-  return studioSongContext(manager.store.get(), { songId: p.managerSongId || '', audioId: p.song ? p.song.mediaId : '', info: (id) => media.peek(id), findSong });
+  return studioSongContext(manager.store.get(), { songId: p.managerSongId || '', audioId: p.song && !p.songLinkOff ? p.song.mediaId : '', info: (id) => media.peek(id), findSong });
 };
 // A new tab, drum chart or rhythm game layer starts on the edit's song's Guitar Pro file
 setSongTabs(() => (ui.songContext() || { tabs: [] }).tabs);
@@ -1810,6 +1823,13 @@ ui.useSongDate = () => {
   if (date) store.update((d) => autoDate(d.endCard, date, { force: true }));
   return !!date;
 };
+/** Fill the end card's empty title, artist, cover and date from a song (what linking a song has always done). */
+const fillEndCardFromSong = (d, s, m) => {
+  if (!d.endCard.title || d.endCard.title === 'Song Title') d.endCard.title = s.title;
+  if ((!d.endCard.artist || d.endCard.artist === 'Artist Name') && m.band.name) d.endCard.artist = m.band.name;
+  autoCover(d.endCard, songCoverOf(s));
+  autoDate(d.endCard, songDateOfSong(s));
+};
 /** Put one of your songs in the edit: its song file, and the edit linked to it (stems, tabs, lyrics follow). */
 ui.chooseSong = (songId) => {
   const m = manager.store.get();
@@ -1818,13 +1838,41 @@ ui.chooseSong = (songId) => {
   const rec = soundId && media.get(soundId);
   if (!rec) return;
   store.update((d) => {
-    d.managerSongId = s.id;
-    if (!d.endCard.title || d.endCard.title === 'Song Title') d.endCard.title = s.title;
-    if ((!d.endCard.artist || d.endCard.artist === 'Artist Name') && m.band.name) d.endCard.artist = m.band.name;
-    autoCover(d.endCard, songCoverOf(s));
-    autoDate(d.endCard, songDateOfSong(s));
+    linkSong(d, s.id);
+    fillEndCardFromSong(d, s, m);
   });
   panels.actions.useSong(rec);
+};
+/**
+ * The header's Song control: work on this song ('' for none). The edit is linked to it (its lyrics, charts and files
+ * are offered); its audio becomes the soundtrack only with `soundtrack` (and when it has a song file).
+ */
+ui.pickSong = (songId, { soundtrack = false } = {}) => {
+  const m = manager.store.get();
+  const s = songId && m.songs.find((x) => x.id === songId);
+  if (songId && !s) return;
+  if (s && soundtrack && songAudioId(s, (id) => media.has(id))) return ui.chooseSong(songId);
+  store.update((d) => {
+    linkSong(d, s ? s.id : '');
+    if (s) fillEndCardFromSong(d, s, m);
+  });
+  ui.refreshPanels(true);
+};
+/** Tick or untick "Use as soundtrack" for the linked song: its audio plays, or is taken off (lyrics and charts stay put). */
+ui.setSoundtrack = (on) => {
+  const p = store.get();
+  const sc = ui.songContext();
+  const song = sc && sc.song;
+  const soundId = song && songAudioId(song, (id) => media.has(id));
+  if (on) {
+    if (p.song && soundId && p.song.mediaId === soundId && soundtrackHidden(p)) store.update(showSoundtrack);
+    else if (song) ui.chooseSong(song.id);
+  } else {
+    let how = '';
+    store.update((d) => (how = removeSoundtrack(d)));
+    if (how === 'hidden') toast('Soundtrack hidden. Lyrics, charts and beats stay where they are; tick “Use as soundtrack” to bring it back.');
+  }
+  ui.refreshPanels(true);
 };
 /** Write a tempo into the song's BPM box (Songs & releases); false when the edit isn't one of your songs. */
 ui.saveSongBpm = (bpm) => {

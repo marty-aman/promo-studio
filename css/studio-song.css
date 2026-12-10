@@ -1,0 +1,17 @@
+/* The header's Song control and its pop-over (js/panel-songlink.js), and the Import from song menu (js/panel-songimport.js). */
+.topbar .songlink-btn { max-width: 190px; flex: 0 1 190px; display: inline-flex; align-items: center; gap: 6px; }
+.topbar .songlink-btn.none .songlink-name { color: var(--muted); }
+.songlink-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.songlink-pop, .songimp-pop { position: fixed; z-index: 70; width: min(340px, calc(100vw - 16px)); max-height: calc(100vh - 80px); overflow: auto; background: var(--panel); border: 1px solid var(--border-strong); border-radius: 10px; box-shadow: 0 12px 32px rgba(0, 0, 0, .45); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.songlink-pop[hidden], .songimp-pop[hidden] { display: none; }
+.songlink-head { display: flex; align-items: center; justify-content: space-between; }
+.songlink-row { display: flex; flex-direction: column; gap: 4px; }
+.songlink-lab { font-size: 12px; color: var(--muted); }
+.songlink-row select { width: 100%; }
+.songlink-check { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+.songlink-note, .songlink-track { margin: 0; }
+@media (max-width: 700px) {
+  .songlink-pop, .songimp-pop { left: 8px !important; right: 8px; top: 56px !important; width: auto; max-height: calc(100vh - 72px); }
+  .songlink-check { min-height: 44px; }
+  .songlink-btn { width: 100%; max-width: none; flex: none; }
+}
