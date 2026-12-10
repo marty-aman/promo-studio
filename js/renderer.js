@@ -14,6 +14,8 @@ import {
 } from './core.js';
 import { FILTER_PRESETS, PLATFORMS, isVisible, overlayClipAt } from './state.js';
 import { onOnly } from './itemoff.js';
+import { hasRangeToken, resolveRangeTokens, previewRangeCtx } from './rangetoken.js';
+import { enabledRanges, rangeName } from './multirange.js';
 import { drawPlatformOverlay, overlaySupported } from './overlays.js';
 import { safeRect, seamView } from './studioedit.js';
 import { drawMidi } from './midiviz.js';
@@ -1374,13 +1376,17 @@ function drawLook(ctx, W, H, look, t, beat) {
 }
 
 
-function drawTexts(ctx, W, H, texts, t, beat = 0, releaseDate = '') {
+const withDate = (s, releaseDate) => (/\{(date|countdown)\}/i.test(s) ? ctaText(s, releaseDate) : s);
+// {x} and friends (rangetoken.js): the range under the playhead in the preview, 1 in a single export
+const rangeText = (s, project, t) => (hasRangeToken(s) ? resolveRangeTokens(s, previewRangeCtx(enabledRanges(project), t, rangeName)) : s);
+
+function drawTexts(ctx, W, H, texts, t, beat = 0, releaseDate = '', project = null) {
   for (const tx0 of texts) {
     if (t < tx0.start || t >= tx0.end) continue;
     const tx = animate(tx0, t - tx0.start);
     drawAnimatedText(
       ctx,
-      /\{(date|countdown)\}/i.test(tx.text) ? ctaText(tx.text, releaseDate) : tx.text,
+      withDate(rangeText(tx.text, project, t), releaseDate),
       (W * tx.x) / 100,
       (H * tx.y) / 100,
       {
@@ -1861,7 +1867,7 @@ export function renderFrame(ctx, W, H, project, t, env) {
     if (fadeOwn) ctx.restore();
     if (moving) ctx.restore();
   }
-  if (isVisible(project, 'text')) drawTexts(ctx, W, H, onOnly(project.texts), t, beat, project.endCard.releaseDate);
+  if (isVisible(project, 'text')) drawTexts(ctx, W, H, onOnly(project.texts), t, beat, project.endCard.releaseDate, project);
   if (t < ecStart && isVisible(project, 'lyrics')) drawLyrics(ctx, W, H, project.lyrics.some((l) => l.disabled) ? { ...project, lyrics: onOnly(project.lyrics) } : project, t, beat);
   if (isVisible(project, 'endcard')) drawEndCard(ctx, W, H, project, t, env);
   drawWatermark(ctx, W, H, project.look.watermark, env);

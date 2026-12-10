@@ -1,4 +1,5 @@
 // Playback clock, media synchronisation, audio mixing and rendering.
+import { exportState } from './rangetoken.js';
 import { ASPECTS, layoutClips, fadeGain, clamp, timelineToSong, hasSongParts } from './core.js';
 import { media, clipElement, pruneClipElements, tabTimeline, drumTimeline, drumHitsFromStem, vizFeatures } from './media.js';
 import { midiNotesFor } from './midiviz.js';
@@ -592,12 +593,14 @@ function silentMime(mime) {
 export async function exportVideo(engine, opts = {}) {
   // Mac app: no App Nap while it works; a real-time export also keeps its timers running when hidden
   let release = await holdForExport(false);
+  exportState.running++;
   try {
     return await exportWith(engine, opts, async () => {
       release();
       release = await holdForExport(true);
     });
   } finally {
+    exportState.running--;
     release();
   }
 }

@@ -8,6 +8,7 @@
 // The single export range (js/exportrange.js, p.exportRange) is separate and unchanged. Pure; unit tested.
 import { uid, layoutClips } from './core.js';
 import { MIN_RANGE, toFrame } from './exportrange.js';
+import { resolveRangeTokens, hasRangeToken } from './rangetoken.js';
 import { cleanSectionText, defaultSectionText, sectionTextItem, addSectionText } from './sectiontext.js';
 
 export const MAX_RANGES = 60;
@@ -199,15 +200,10 @@ export function fileNames(projectName, items) {
   });
 }
 
-/** The caption words for a range: its own, none, or the project-wide text, with {label}, {range}, {n}, {total} filled in. '' = no caption. */
+/** The caption words for a range: its own, none, or the project-wide text, with {x}/{n}/{number}, {label}/{range}, {total} filled in. '' = no caption. */
 export function captionWords(set, r, index, position, total) {
   const raw = r.cap ? (r.cap.mode === 'none' ? '' : r.cap.text) : set.caption.text;
-  const label = rangeName(r, index);
-  return String(raw || '')
-    .replace(/\{(?:label|range)\}/gi, label)
-    .replace(/\{n\}/gi, String(position))
-    .replace(/\{total\}/gi, String(total))
-    .trim();
+  return resolveRangeTokens(raw, { x: position, total, label: rangeName(r, index) }).trim();
 }
 
 /**
@@ -247,12 +243,13 @@ export function planRange(p, set, item, position, total, ctx = {}) {
     const c = { sectionId: '', from: v.start, to: end, song: ctx.song || '', section: rangeName(r, index), artist: ctx.artist || '' };
     if (sectionTextItem(cfg, c)) caption = { cfg, ctx: c };
   }
-  return { start: v.start, end: outEnd, duration, endCard, caption, pictureEnd: end, error: '' };
+  return { start: v.start, end: outEnd, duration, endCard, caption, pictureEnd: end, rangeCtx: { x: position, total, label: rangeName(r, index) }, error: '' };
 }
 
 /** Apply a plan to a project draft about to be exported (the caller restores the edit afterwards). */
 export function applyPlan(d, plan) {
   d.duration = plan.duration;
+  if (plan.rangeCtx) d.texts = (d.texts || []).map((t) => (hasRangeToken(t.text) ? { ...t, text: resolveRangeTokens(t.text, plan.rangeCtx) } : t)); // text layers: {x} = this range's number
   if (plan.endCard !== 'keep') d.endCard = { ...d.endCard, enabled: plan.endCard };
   if (plan.caption) addSectionText(d, plan.caption.cfg, plan.caption.ctx);
 }
