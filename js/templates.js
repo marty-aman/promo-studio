@@ -7,6 +7,7 @@ import { defaultDrumLayer } from './drums.js';
 import { defaultVizLayer } from './viz.js';
 import { DISPLAY_DEFAULTS } from './lyricviz.js';
 import { applyTheme } from './themes.js';
+import { cleanOptions, pickLane, fitLength, applyTexts, contentLength, cutPlan, newClip, songRoom } from './tplopts.js';
 
 // Clear areas match js/overlays.js: [x0, y0, x1, y1] as fractions of the 9:16 frame.
 const AREAS = {
@@ -331,6 +332,59 @@ export const TEMPLATES = [
     },
   },
 
+  // ---- small-band intro: a short, friendly "say hello in the comments" video
+  {
+    id: 'hello',
+    name: 'Say hello (small band intro)',
+    blurb: 'A 20 s vertical intro for a small band: your clips cut on the beat in a gritty red-and-black look, with four text beats (“Hey, we’re your band”, “a small metalcore band”, “we write fun metal music”, “say hello in the comments”) and the end card. A song from Part of the song can play underneath. Set the length, clips, cut speed and every line in Template options.',
+    builds: true, // it cuts its own timeline (length, clips and texts come from the options)
+    apply(d, sources, ctx = {}) {
+      const o = ctx.o || {};
+      const band = String(ctx.band || (d.endCard.artist && d.endCard.artist !== 'Artist Name' ? d.endCard.artist : '')).trim();
+      const room = songRoom(d, ctx.info);
+      const L = +Math.max(8, Math.min(o.length || 20, 45, room || 45)).toFixed(2);
+      if (d.aspect !== 'canvas') d.aspect = '9:16';
+      d.lyricStyle = lyric({ font: 'Oswald', size: 8.5, color: '#ffffff', highlight: '#e0182d', outlineWidth: 0.6, animation: 'bounce' });
+      Object.assign(d.look, { vignette: 0.55, grain: 0.4, lightLeak: 0, scanlines: 0.05, letterbox: 0, beatFlash: 0.25 });
+      // the clips to cut between: the picked ones, else the media already on the timeline, in order
+      const ids = o.clips && o.clips.length ? o.clips : [...new Set(d.clips.map((c) => c.mediaId))];
+      const recs = ids
+        .map((id) => (ctx.info && ctx.info(id)) || (d.clips.find((c) => c.mediaId === id) ? { id, kind: d.clips.find((c) => c.mediaId === id).kind } : null))
+        .filter((r) => r && (r.kind === 'video' || r.kind === 'image'));
+      const beats = d.song && d.beats && d.beats.beats ? d.beats.beats.map((b) => b - d.song.offset).filter((x) => x > 0) : null;
+      const grid = beats && beats.length > 4 ? beats : Array.from({ length: Math.ceil(L * 2) }, (_, i) => (i + 1) * 0.5);
+      const mix = ['flash', 'shake', 'whip', 'zoom'];
+      d.clips = cutPlan(recs, grid, o.beats || 4, L).map((cut, i) => {
+        const c = newClip(cut.rec, cut.start, cut.duration);
+        c.grade = { preset: 'mono', ...GR('mono') };
+        c.effects = { shake: 0.25, beatPulse: 0.4, strobe: i % 4 === 3 };
+        c.transition = { type: i ? mix[i % mix.length] : 'fade', duration: 0.25 };
+        if (cut.rec.kind === 'image') c.kenBurns = { fromZoom: 1.05, toZoom: 1.2, fromX: 0, toX: 0, fromY: 0, toY: 0 };
+        return c;
+      });
+      d.duration = +(L + d.endCard.duration).toFixed(2);
+      // four text beats, one after another across the length; the last one stays to the end
+      const seg = (L - 0.6) / 4;
+      const lines = [
+        [band ? `HEY, WE’RE ${band.toUpperCase()}` : 'HEY, WE’RE YOUR BAND', 'pop', 11],
+        ['A SMALL METALCORE BAND', 'slide', 9],
+        ['WE WRITE FUN METAL MUSIC', 'beat', 9],
+        ['SAY HELLO IN THE COMMENTS', 'bounce', 10],
+      ];
+      d.texts = lines.map(([text, animation, size], i) =>
+        T(text, +(0.3 + i * seg).toFixed(2), +(i === 3 ? L : 0.3 + (i + 1) * seg - 0.12).toFixed(2), {
+          y: 26,
+          size,
+          animation,
+          boxColor: i === 3 ? '#ffffff' : '#e0182d',
+          color: i === 3 ? '#0d0d0d' : '#ffffff',
+        }),
+      );
+      Object.assign(d.endCard, { animation: 'drop', background: 'color', bgColor: '#0d0d0d', cta: 'SAY HELLO', accent: '#e0182d', font: 'Oswald' });
+      if (band && (!d.managerSongId || d.endCard.title === 'Song Title')) d.endCard.title = band;
+    },
+  },
+
   // ---- band templates: tab, drum and lyric visualizations
   {
     id: 'riff',
@@ -517,12 +571,18 @@ function GR(id) {
  * Apply a template, then re-apply the active platform layout so positions stay app-safe.
  * `sources` (from tabSources) lets band templates add tab and drum layers from your Guitar Pro files.
  */
-export function applyTemplate(d, id, sources = []) {
+export function applyTemplate(d, id, sources = [], opts = null) {
   const t = TEMPLATES.find((x) => x.id === id);
   if (!t) return;
+  // Template options (tplopts.js): { options, info(id) -> library record, band }. None set = what the template always made.
+  const o = opts ? cleanOptions(id, opts.options) : {};
+  const info = opts && opts.info;
+  const content = contentLength(d);
+  let picked = false;
+  if (o.clips && !t.builds && info) picked = pickLane(d, o.clips, info);
   const keepY = d.lyricStyle.y;
   (d.layers || []).forEach((l) => delete l.role);
-  t.apply(d, sources);
+  t.apply(d, sources, { o, info, band: opts && opts.band });
   d.endCard.enabled = true;
   d.template = id;
   if (d.layout) applyLayout(d, d.layout);
@@ -533,6 +593,11 @@ export function applyTemplate(d, id, sources = []) {
   (d.layers || []).forEach((l) => delete l.role);
   // a chosen theme keeps its colours and fonts on top of the template's layout and motion
   if (d.theme && d.theme.id) applyTheme(d, d.theme.id, { colors: d.theme.colors });
+  if (!t.builds && (o.length || picked)) {
+    const room = songRoom(d, info);
+    fitLength(d, Math.min(o.length || content, room || Infinity));
+  }
+  if (o.texts) applyTexts(d, id, o.texts);
 }
 
 /** What a band template still needs from you ('guitar' or 'bass' Guitar Pro track), or null. */

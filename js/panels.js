@@ -81,6 +81,8 @@ import { TRANSITIONS, TEXT_ANIMATIONS, END_ANIMATIONS, CLIP_EFFECTS, MIRRORS, MA
 import { PLATFORM_OVERLAYS, overlaySupported } from './overlays.js';
 import { LAYOUTS, TEMPLATES, applyLayout, applyTemplate, tabIntoLayout, lyricsIntoLayout, tabSources, templateNeeds } from './templates.js';
 import { SONG_TEMPLATES, songTemplateReady, applySongTemplate } from './songtemplates.js';
+import { tplOptionsBox } from './panel-tplopts.js';
+import { savedOptions, contentLength, schemaFor } from './tplopts.js';
 import { lyricCardExtras, lyricTplOpts, sectionLooksSwitch } from './panel-lyrictemplates.js';
 import { applySongPart, describePart, partSections } from './songpart.js';
 import { speechCaptionsFor } from './ai/panel-speechcaptions.js';
@@ -789,6 +791,14 @@ export function createPanels({ store, engine, ui }) {
   }
 
   // ---------------------------------------------------------------- TEMPLATES
+  /** The remembered Template options for a template, as applyTemplate takes them. */
+  const tplApplyOpts = (p, id) => ({ options: savedOptions(p, id, { maxLen: songRoomNow() }), info: (mid) => media.peek(mid), band: ui.bandName ? ui.bandName() : '' });
+  /** How much song is left after where the edit's song starts (null: no song). */
+  function songRoomNow() {
+    const p = store.get();
+    const rec = p.song && media.peek(p.song.mediaId);
+    return rec && rec.duration ? Math.max(5, Math.floor(rec.duration - (p.song.offset || 0))) : null;
+  }
   function buildTemplates() {
     const p = store.get();
     const layoutBtns = h(
@@ -821,7 +831,7 @@ export function createPanels({ store, engine, ui }) {
       const c = h('canvas', { width: 108, height: 192, class: 'tpl-thumb', 'aria-hidden': 'true' });
       requestAnimationFrame(() => {
         const draft = structuredClone(store.get());
-        applyTemplate(draft, tpl.id, sources);
+        applyTemplate(draft, tpl.id, sources, tplApplyOpts(draft, tpl.id));
         draft.look.overlay = 'off';
         try {
           renderFrame(c.getContext('2d'), c.width, c.height, draft, previewT, engine.env(false));
@@ -832,7 +842,7 @@ export function createPanels({ store, engine, ui }) {
       const needs = templateNeeds(tpl.id, sources);
       return h(
         'div',
-        { class: `tpl-card${p.template === tpl.id ? ' on' : ''}` },
+        { class: `tpl-card${p.template === tpl.id ? ' on' : ''}`, 'data-tpl': tpl.id },
         c,
         h(
           'div',
@@ -840,13 +850,29 @@ export function createPanels({ store, engine, ui }) {
           h('strong', {}, tpl.name),
           h('span', { class: 'muted tiny' }, tpl.blurb),
           needs ? h('span', { class: 'tpl-needs tiny' }, `Needs a Guitar Pro file with a ${needs} track. Add one in the Guitar Pro tab.`) : null,
+          tplOptionsBox({
+            store,
+            tpl,
+            pool: () => media.all().filter((m) => m.kind === 'video' || m.kind === 'image').map((m) => ({ id: m.id, name: m.name, kind: m.kind })),
+            current: () => {
+              const draft = structuredClone(store.get());
+              const base = { clips: [...new Set(draft.clips.map((c) => c.mediaId))] };
+              try {
+                applyTemplate(draft, tpl.id, sources, { options: {}, info: (id) => media.peek(id), band: ui.bandName ? ui.bandName() : '' });
+              } catch (e) {
+                return { ...base, length: contentLength(store.get()) };
+              }
+              return { ...base, length: contentLength(draft), texts: Object.fromEntries((schemaFor(tpl.id).texts || []).map((f) => [f.key, (draft.texts[f.index] || {}).text || ''])) };
+            },
+            maxLen: () => songRoomNow(),
+          }),
           button(p.template === tpl.id ? 'Applied · re-apply' : 'Use this template', () => {
             // the part of the song picked above, if any: the edit plays it, then the template styles it (one undo)
             const part = ui.templatePart ? ui.templatePart() : null;
             try {
               store.update((d) => {
                 if (part) applySongPart(d, part, { ...ui.songTemplateContext(), picture: 'keep' });
-                applyTemplate(d, tpl.id, tabSources(media.all()));
+                applyTemplate(d, tpl.id, tabSources(media.all()), tplApplyOpts(d, tpl.id));
               });
             } catch (e) {
               return toast(e.message, 'error', 6000);
@@ -901,7 +927,7 @@ export function createPanels({ store, engine, ui }) {
     const ctx0 = ui.songTemplateContext ? ui.songTemplateContext() : null;
     const ctxAll = ctx0 ? { ...ctx0, gameTheme: songTplUI.gameTheme, lyrics: store.get().lyrics } : null;
     const cards = SONG_TEMPLATES.map((tpl) => {
-      const ctx = ctxAll ? { ...ctxAll, part: ui.templatePart ? ui.templatePart(tpl.id) : null, ...lyricTplOpts(tpl) } : null;
+      const ctx = ctxAll ? { ...ctxAll, part: ui.templatePart ? ui.templatePart(tpl.id) : null, ...lyricTplOpts(tpl), options: savedOptions(store.get(), tpl.id) } : null;
       const r = songTemplateReady(tpl.id, ctx);
       const c = h('canvas', { width: 108, height: 192, class: 'tpl-thumb', 'aria-hidden': 'true' });
       if (r.ok) {
@@ -937,9 +963,27 @@ export function createPanels({ store, engine, ui }) {
             : null,
           lyricCardExtras(tpl, r, ui),
           r.ok
+            ? tplOptionsBox({
+                store,
+                tpl,
+                pool: () => (ctx.footage || []).map((m) => ({ id: m.id, name: m.name, kind: m.kind })),
+                current: () => {
+                  const base = { ...ctx, options: null };
+                  const draft = structuredClone(store.get());
+                  try {
+                    applySongTemplate(draft, tpl.id, base);
+                    return { length: contentLength(draft), clips: (ctx.footage || []).map((m) => m.id) };
+                  } catch (e) {
+                    return { length: 20 };
+                  }
+                },
+                maxLen: () => (ctx.audio && ctx.audio.duration ? Math.floor(ctx.audio.duration) : null),
+              })
+            : null,
+          r.ok
             ? button(on ? 'Applied · re-apply' : 'Use this template', () => {
                 try {
-                  const facts = ui.applySongTemplate(tpl.id, { gameTheme: songTplUI.gameTheme, ...lyricTplOpts(tpl) }); // the part picked now (ui.templatePart)
+                  const facts = ui.applySongTemplate(tpl.id, { gameTheme: songTplUI.gameTheme, ...lyricTplOpts(tpl), options: savedOptions(store.get(), tpl.id) }); // the part picked now (ui.templatePart)
                   toast(`“${tpl.name}” for “${ctx.song.title}”: ${facts.join('. ')}. Undo (Ctrl+Z) to go back.`, 'info', 9000);
                 } catch (e) {
                   toast(e.message, 'error', 6000);

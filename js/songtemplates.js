@@ -11,6 +11,7 @@ import { isBassTrack } from './tab.js';
 import { autoCover, autoDate, sectionSpans, fmtTime } from './manager/releases.js';
 import { templatePart, applySongPart, partSections, partLayout, pictureFor, clipOf, sectionAt, sectionKind, linesInParts } from './songpart.js';
 import { defaultLyricStyle } from './state.js';
+import { cleanOptions, pickRecs, fitLength, contentLength } from './tplopts.js';
 import { applySharedTheme, changeLook } from './lookapply.js';
 import { themeById } from './lookthemes.js';
 import { DISPLAY_DEFAULTS } from './lyricviz.js';
@@ -205,6 +206,7 @@ export function gameParts({ tabs = [], midis = [], stems = [] } = {}) {
 
 /** Can the template be made for this song, and what will it use: { ok, uses: [text], missing: text }. */
 export function songTemplateReady(id, ctx) {
+  ctx = withOptions(id, ctx);
   if (!ctx || !ctx.song) return { ok: false, uses: [], missing: 'Pick one of your songs in the Audio tab first.' };
   if (!ctx.audio) return { ok: false, uses: [], missing: `“${ctx.song.title}” has no song file yet (its Overview in Songs & releases).` };
   if (LYRIC_IDS.has(id)) return lyricReady(id, ctx);
@@ -367,7 +369,34 @@ const videoClip = (rec, inPoint, duration, extra = {}) => ({
  * { song, band, audio, beats, video: { rec, offset }, footage: [rec], parts, cover, hasLyrics, today }.
  * Returns facts for the toast: [text]. Layers it doesn't use are hidden, never deleted.
  */
+/**
+ * ctx with the template's options (tplopts.js, ctx.options = { length, clips, beats }) applied to what it reads: the
+ * footage kept to the picked clips, in the picked order. No options: ctx as it was.
+ */
+function withOptions(id, ctx) {
+  if (!ctx || !ctx.options) return ctx;
+  const options = cleanOptions(id, ctx.options);
+  if (!Object.keys(options).length) return { ...ctx, options: null };
+  return { ...ctx, options, ...(options.clips && ctx.footage ? { footage: pickRecs(ctx.footage, options.clips) } : {}) };
+}
+
+/** Apply template `id` (see buildSongTemplate), then its options: the length (the end card is kept). */
 export function applySongTemplate(d, id, ctx) {
+  ctx = withOptions(id, ctx);
+  const facts = buildSongTemplate(d, id, ctx);
+  const L = ctx.options && ctx.options.length;
+  if (L && !(d.song && d.song.parts && d.song.parts.length > 1)) {
+    const room = d.song && ctx.audio ? Math.max(5, (ctx.audio.duration || Infinity) - (d.song.offset || 0)) : Infinity;
+    const to = Math.min(L, room);
+    if (Math.abs(to - contentLength(d)) > 0.05) {
+      fitLength(d, to);
+      facts.push(`Length set to ${Math.round(to)} s`);
+    }
+  }
+  return facts;
+}
+
+function buildSongTemplate(d, id, ctx) {
   const facts = [];
   const ready = songTemplateReady(id, ctx);
   if (!ready.ok) throw new Error(ready.missing);
@@ -403,7 +432,7 @@ export function applySongTemplate(d, id, ctx) {
       facts.push(`The music video at the same moment, ${d.clips.length} cuts on the beat`);
     } else {
       const clips = pic.kind === 'footage' ? ctx.footage : [ctx.coverRec];
-      const take = { id: 'st-chorus', template: 'spotlight', title: 'Chorus promo', hookLen: w.len, beatsPerCut: pic.kind === 'cover' ? 4 : 2, start: w.start };
+      const take = { id: 'st-chorus', template: 'spotlight', title: 'Chorus promo', hookLen: w.len, beatsPerCut: ctx.options && ctx.options.beats ? ctx.options.beats : pic.kind === 'cover' ? 4 : 2, start: w.start };
       facts.push(...applyTake(d, take, { inv: { song: ctx.audio, beats: ctx.beats || null, clips, sources: [], lyrics: 0 } }));
       if (pic.kind === 'cover') facts.push('The cover art, pulsing on the beat');
     }
@@ -419,7 +448,7 @@ export function applySongTemplate(d, id, ctx) {
     else lyricsOn(d, ctx, facts);
   } else if (id === 'st-footage') {
     hideParts(d);
-    const take = { id: 'st-footage', template: 'spotlight', title: 'Raw footage + lyrics', hookLen: part ? part.length : 15, beatsPerCut: 4, ...(part ? { start: part.parts[0].from } : {}) };
+    const take = { id: 'st-footage', template: 'spotlight', title: 'Raw footage + lyrics', hookLen: part ? part.length : 15, beatsPerCut: (ctx.options && ctx.options.beats) || 4, ...(part ? { start: part.parts[0].from } : {}) };
     facts.push(...applyTake(d, take, { inv: { song: ctx.audio, beats: ctx.beats || null, clips: ctx.footage, sources: [], lyrics: 0 } }));
     hideParts(d); // the template can add band layers back
     lyricsOn(d, ctx, facts);

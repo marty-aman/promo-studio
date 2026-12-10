@@ -721,7 +721,7 @@ clips are cut from films, TV and songs, so only use ones you have the rights to.
   - A theme changes colours and fonts only. Tick "Also use the theme's cuts, clip effects and lyric
     motion" to take its transitions and animations too.
   - Templates keep your theme, and layers you add later are themed as well.
-- **Templates (Start → Templates and themes):** 16 one-click song templates with live previews of your own footage. Each sets the
+- **Templates (Start → Templates and themes):** 17 one-click song templates with live previews of your own footage. Each sets the
   lyric style, grade, effects, transitions, text and end card.
   - Song looks: Lyric spotlight, Hype teaser, Cinematic, Golden hour acoustic, Neon night, Retro VHS,
     Punk / rock, Minimal clean, Release countdown.
@@ -731,6 +731,21 @@ clips are cut from films, TV and songs, so only use ones you have the rights to.
     are hidden, not deleted. A card says when a template needs a Guitar Pro file with a guitar or bass track.
   - Lyric templates: **Lyric video** (scrolling sheet over blurred video), **Lyric poster** (kinetic
     words), **Neon tunnel** (3D word tunnel).
+  - **Say hello (small band intro):** a 20 s vertical intro for a small band. Your clips are cut on the beat
+    (every 4 beats, or every 2 s with no beat) in a grey, shaky red-and-black look with a beat flash, with four
+    text beats ("Hey, we're <band>", "a small metalcore band", "we write fun metal music", "say hello in the
+    comments") and the end card ("SAY HELLO"). The band name is the active artist's. A song picked under Part of the
+    song plays underneath. It uses the existing text animations, grade, shake and beat flash; no new drawing code.
+  - **Template options (every template card):** a **Template options** fold on each card sets the **length** (the end
+    card is added after it; the Spotify Canvas loops keep their own length), which **clips** are used and in what order
+    (Auto by default; look templates pick from your library, song templates from the song's footage), the **cut speed**
+    in beats (Raw footage + lyrics, Chorus promo, Say hello) and the template's own **texts** (the stamp or hook line, the
+    four Say hello lines). Left alone, every template makes exactly what it made before. Settings are remembered per
+    template in the project (`templateOptions`, so projects, project files and backups keep them), are used when you press the
+    button, and applying is still one Ctrl+Z. The song part stays under **Part of the song**; a longer length than the song has
+    left is held to the song's end, and clips go round again when the timeline is longer than they are. Code:
+    `js/tplopts.js` (a per-template schema of what each template honours), `js/panel-tplopts.js`; tests in
+    `test/tplopts.test.js`. Not in the options: the Rhythm game theme and the lyric templates' look pickers stay on their cards.
 - **Spotify Canvas (Start → Templates and themes, or Spotify Canvas on a song's page in the Manager):** the
   3–8 second vertical loop that plays behind a track in Spotify's Now Playing view. Pick a loop length, then
   one of 7 templates that build the loop from your first clips, or the song's cover art:
@@ -1486,6 +1501,7 @@ npm test   # unit tests for timing, LRC, tap-sync, hook/beat detection, beat-cut
 | `js/clipsync.js` | Lining a video clip's own sound up with the song (sync point maths, unit tested) |
 | `js/subtitles.js` | Captions: .srt/.vtt in and out, caption styles, the lyrics and captions as cues in video time (unit tested) |
 | `js/rhythmgame.js`, `js/gamechart.js` | Rhythm game layer: charts from tabs, MIDI or stems, drawing, themes (unit tested) |
+| `js/tplopts.js` | Template options: the per-template schema, length, clip picks and texts (unit tested) |
 | `js/songtemplates.js` | Templates from a song's files: rhythm game, music video + lyrics, raw footage + lyrics, chorus promo (unit tested) |
 | `js/songpart.js` | Song part: entire song, one section, several sections (joins, crossfades) or a range, applied to the edit, or to a template built for a part (`templatePart`, `defaultTemplatePart`, `editSignature`; unit tested) |
 | `js/panel-songpart.js` | The "Which part of the song?" dialog (a bottom sheet on a phone) the Audio tab's Song part line (re-makes a template-built edit) and the Templates / Suggested tabs' **Part of the song** picker |
