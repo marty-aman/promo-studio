@@ -2,6 +2,7 @@
 import { layoutClips, songToTimeline, timelineToSong, snap, clamp, formatTime, maxClipDuration, ctaText, hasSongParts } from './core.js';
 import { media, videoWaveform } from './media.js';
 import { waveLabel } from './wavestate.js';
+import { createWaveDetail, decodeMono, levelFor } from './wavedetail.js';
 import { linkedGroups, linkedRowVis, syncLinked, isSynced, blockOf, findLinkedClip } from './linkedaudio.js';
 import { toggleDesync, SYNCED_HINT } from './panel-linkedaudio.js';
 import { isVisible, findClip } from './state.js';
@@ -167,22 +168,49 @@ export function createTimeline({ root, store, engine, ui }) {
   // of peaks to scan); any not used by the latest render are dropped after it.
   let waveCache = new Map();
   let waveUsed = new Map();
-  function waveformCanvas(rec, fromSec, toSec, width, height, color) {
+  // Zoomed in, the overview (50 pairs a second) is too coarse: finer levels come from wavedetail.js, for what is on
+  // screen. A block wider than WAVE_MAX_PX is then drawn as a slice around the view, not stretched.
+  const detail = createWaveDetail({ getBlob: (id) => media.blob(id), decode: decodeMono });
+  const WAVE_SLICE_PX = 6144;
+  let detailRedraw = 0;
+  const detailReady = () => {
+    cancelAnimationFrame(detailRedraw);
+    detailRedraw = requestAnimationFrame(() => render());
+  };
+  function waveformCanvas(rec, fromSec, toSec, width, height, color, left = 0) {
     const cssW = Math.max(1, Math.round(width));
-    const key = rec && rec.peaks ? `${rec.id}|${rec.peaks.length}|${fromSec.toFixed(3)}|${toSec.toFixed(3)}|${cssW}|${height}|${color}` : null;
+    const span = toSec - fromSec;
+    const want = rec && rec.peaks && span > 0 ? levelFor(cssW / span) : 0;
+    // the block's slice of the screen: the whole block unless it is too wide to draw at once
+    let x0 = 0;
+    let x1 = cssW;
+    if (want > 0 && cssW > WAVE_MAX_PX) {
+      x0 = Math.max(0, Math.min(win.l - left, cssW - WAVE_SLICE_PX));
+      x1 = Math.min(cssW, Math.max(win.r - left, x0 + 1), x0 + WAVE_SLICE_PX);
+      x0 = Math.floor(x0);
+      x1 = Math.ceil(x1);
+      if (x1 <= x0) x1 = Math.min(cssW, x0 + 1);
+    }
+    const sliced = x1 - x0 < cssW;
+    const tx = (x) => fromSec + (span * x) / cssW;
+    // finer peaks when they are ready; otherwise the overview now, and a redraw once the file is read
+    const fine = want > 0 ? detail.get(rec, want, tx(x0), tx(x1), detailReady) : null;
+    const lvl = fine ? want : 0;
+    const key = rec && rec.peaks ? `${rec.id}|${rec.peaks.length}|${fromSec.toFixed(3)}|${toSec.toFixed(3)}|${cssW}|${height}|${color}${lvl || sliced ? `|${lvl}|${x0}|${x1}` : ''}` : null;
     const hit = key && (waveUsed.get(key) ? null : waveCache.get(key));
     if (hit) {
       waveUsed.set(key, hit);
       return hit;
     }
-    const c = h('canvas', { class: 'tl-wave' });
+    const c = h('canvas', { class: 'tl-wave', dataset: { level: String(lvl) } });
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    // shortcut: past WAVE_MAX_PX the canvas is stretched to the block; fine for a waveform, sharp again zoomed out
-    const w = Math.min(WAVE_MAX_PX, cssW);
+    // shortcut: past WAVE_MAX_PX the canvas is stretched to the block (unless sliced above); sharp again zoomed out
+    const w = sliced ? x1 - x0 : Math.min(WAVE_MAX_PX, cssW);
     c.width = Math.round(w * dpr);
     c.height = Math.round(height * dpr);
-    c.style.width = `${cssW}px`;
+    c.style.width = `${sliced ? w : cssW}px`;
     c.style.height = `${height}px`;
+    if (sliced) c.style.left = `${x0}px`;
     if (!rec || !rec.peaks) return c;
     if (key) waveUsed.set(key, c);
     const g = c.getContext('2d');
@@ -190,15 +218,20 @@ export function createTimeline({ root, store, engine, ui }) {
     g.fillStyle = color;
     const per = rec.peaksPerSec;
     const bins = rec.peaks.length / 2;
+    const tStart = sliced ? tx(x0) : fromSec;
+    const tSpan = sliced ? tx(x1) - tx(x0) : span;
     for (let x = 0; x < w; x++) {
-      const t0 = fromSec + ((toSec - fromSec) * x) / w;
-      const t1 = fromSec + ((toSec - fromSec) * (x + 1)) / w;
+      const t0 = tStart + (tSpan * x) / w;
+      const t1 = tStart + (tSpan * (x + 1)) / w;
       let lo = 0;
       let hi = 0;
-      for (let b = Math.floor(t0 * per); b <= Math.min(bins - 1, Math.ceil(t1 * per)); b++) {
-        if (b < 0) continue;
-        lo = Math.min(lo, rec.peaks[b * 2]);
-        hi = Math.max(hi, rec.peaks[b * 2 + 1]);
+      if (fine) [lo, hi] = fine.range(t0, t1);
+      else {
+        for (let b = Math.floor(t0 * per); b <= Math.min(bins - 1, Math.ceil(t1 * per)); b++) {
+          if (b < 0) continue;
+          lo = Math.min(lo, rec.peaks[b * 2]);
+          hi = Math.max(hi, rec.peaks[b * 2 + 1]);
+        }
       }
       const y0 = height / 2 - hi * (height / 2) * 0.95;
       const y1 = height / 2 - lo * (height / 2) * 0.95;
@@ -253,7 +286,7 @@ export function createTimeline({ root, store, engine, ui }) {
       waveRedraw = requestAnimationFrame(() => render());
     }) : null;
     if (state && waveLabel(state)) markWave(el, state);
-    el.prepend(waveformCanvas(rec, a.in, a.in + a.duration * (a.speed || 1), a.duration * s, 30, 'rgba(94,234,212,.55)'));
+    el.prepend(waveformCanvas(rec, a.in, a.in + a.duration * (a.speed || 1), a.duration * s, 30, 'rgba(94,234,212,.55)', a.start * s));
     return el;
   }
   function clipWave(el, rec, clip, widthPx) {
@@ -270,7 +303,7 @@ export function createTimeline({ root, store, engine, ui }) {
     }
     if (state !== 'ready') return;
     const sp = clip.speed || 1;
-    const c = waveformCanvas(rec, clip.in || 0, (clip.in || 0) + clip.duration * sp, widthPx, 20, 'rgba(255,214,102,.85)');
+    const c = waveformCanvas(rec, clip.in || 0, (clip.in || 0) + clip.duration * sp, widthPx, 20, 'rgba(255,214,102,.85)', parseFloat(el.style.left) || 0);
     c.classList.add('clip-wave');
     el.append(c);
   }
@@ -556,7 +589,7 @@ export function createTimeline({ root, store, engine, ui }) {
             handles: 'none',
           });
           if (!el) return;
-          el.prepend(waveformCanvas(rec, q.from, to, Math.max(2, (to - q.from) * s), 44, 'rgba(110,231,160,.55)'));
+          el.prepend(waveformCanvas(rec, q.from, to, Math.max(2, (to - q.from) * s), 44, 'rgba(110,231,160,.55)', q.at * s));
           row.append(el);
         });
         return;
@@ -574,7 +607,7 @@ export function createTimeline({ root, store, engine, ui }) {
         handles: 'none',
       });
       if (!el) return;
-      el.prepend(waveformCanvas(rec, from, to, (to - from) * s, 44, 'rgba(110,231,160,.55)'));
+      el.prepend(waveformCanvas(rec, from, to, (to - from) * s, 44, 'rgba(110,231,160,.55)', 0));
       row.append(el);
     }, { vis: 'song', audio: true });
 
@@ -602,7 +635,7 @@ export function createTimeline({ root, store, engine, ui }) {
             waveRedraw = requestAnimationFrame(() => render());
           }) : null;
           if (state && waveLabel(state)) markWave(el, state);
-          el.prepend(waveformCanvas(rec, a.in, a.in + (a.duration * (a.speed || 1)), a.duration * s, 38, 'rgba(94,234,212,.5)'));
+          el.prepend(waveformCanvas(rec, a.in, a.in + (a.duration * (a.speed || 1)), a.duration * s, 38, 'rgba(94,234,212,.5)', a.start * s));
         }
         row.append(el);
       }, { vis: `audio:${a.id}`, audio: true });
