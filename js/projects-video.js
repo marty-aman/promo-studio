@@ -9,6 +9,8 @@ import { describeProject, hasContent } from './projectfile.js';
 import { normalizeProject } from './state.js';
 import { openProjects, chooseSwaps } from './projects-ui.js';
 import { unmarked } from './manager/completed.js';
+import { controller } from './autobackup-ctl.js';
+import * as recent from './recentdeleted.js';
 
 /**
  * deps: { store, replaceEdit(project), media, canvas, after() (refresh panels, relink, seek 0), remember(project) -> bool,
@@ -157,8 +159,26 @@ export function createVideoProjects(deps) {
       toast(`Made “${name}”.`);
     },
     async remove(id) {
+      const e = projectStore.get(id);
+      if (e) {
+        recent.remember({ kind: 'video', id, name: e.name, why: 'deleted', data: JSON.parse(JSON.stringify(e)) }); // 30 days in Recently deleted
+        const c = controller();
+        if (c) await c.guard('before-delete'); // a backup that still has it, kept even when nothing else changed
+      }
       const ok = await projectStore.remove(id);
       if (ok && store.get().projectId === id) store.update((d) => delete d.projectId);
+      return ok;
+    },
+    /** Recently deleted: [{ key, name, at, why }] for video projects (newest first). */
+    deleted: () => recent.load().filter((x) => x.kind === 'video').map((x) => ({ key: recent.keyOf(x), name: x.name, at: x.at, why: x.why })),
+    /** Put a recently deleted (or overwritten) project back. Resolves false when it could not be. */
+    async restoreDeleted(key) {
+      const x = recent.load().find((y) => recent.keyOf(y) === key);
+      if (!x) return false;
+      const here = projectStore.get(x.id);
+      if (here) recent.remember({ kind: 'video', id: x.id, name: here.name, why: 'overwritten', data: JSON.parse(JSON.stringify(here)) });
+      const ok = await projectStore.put({ ...x.data, updatedAt: new Date().toISOString() }, { version: true });
+      if (ok) recent.forget(key);
       return ok;
     },
     versions: async (id) => {
@@ -169,6 +189,7 @@ export function createVideoProjects(deps) {
       const v = (await projectStore.versions('video', id)).find((x) => x.at === at);
       const e = projectStore.get(id);
       if (!v || !e) return;
+      recent.remember({ kind: 'video', id, name: e.name, why: 'overwritten', data: JSON.parse(JSON.stringify(e)) }); // the copy before the older version replaces it
       if (store.get().projectId === id) await writeOpen({ force: true }); // what it is now becomes a version first
       else await projectStore.put(e, { version: true });
       const data = { ...v.data, projectId: id };
@@ -245,6 +266,8 @@ export function createVideoProjects(deps) {
         rename: (id, n) => api.rename(id, n),
         duplicate: (id) => api.duplicate(id),
         remove: (id) => api.remove(id),
+        deleted: () => api.deleted(),
+        restoreDeleted: (key) => api.restoreDeleted(key),
         versions: (id) => api.versions(id),
         describe: (d) => `${describeProject(d)}${d.duration ? ` · ${Math.round(d.duration)} s` : ''}`,
         restoreVersion: (id, at) => api.restoreVersion(id, at),

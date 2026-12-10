@@ -4,6 +4,7 @@
 // Each studio passes an adapter (see openProjects); the dialog itself holds no project data.
 import { h, icon, button, iconButton, toast } from './dom.js';
 import { findProjects, SORTS, storageLevel } from './projectlib.js';
+import { backupLine, deletedBox } from './projects-extras.js';
 import { storageEstimate } from './projectstore.js';
 import { guardDialog } from './closeable.js';
 import { askText } from './asktext.js';
@@ -175,7 +176,7 @@ export function openProjects(adapter) {
           iconButton('download', `Download ${e.name}`, () => adapter.download([e.id]), 'ghost'),
           iconButton('trash', `Delete ${e.name}`, async () => {
             if (!confirm(`Delete “${e.name}” and its versions? Its media stay in the media library.${e.current ? ' It stays open, as an edit that is not in Projects.' : ''}`)) return;
-            if (await adapter.remove(e.id)) toast(`Deleted “${e.name}”.`);
+            if (await adapter.remove(e.id)) toast(`Deleted “${e.name}”.${adapter.deleted ? ' It stays in Recently deleted for 30 days.' : ''}`);
             render();
           }, 'ghost danger'),
         ),
@@ -206,6 +207,8 @@ export function openProjects(adapter) {
         adapter.completion && everything.some((e) => e.completed) ? h('label', { class: 'toggle projects-hide' }, h('input', { type: 'checkbox', checked: !!hid, 'data-k': 'projects-hide-completed', onchange: (ev) => (adapter.completion.setHidden(ev.target.checked), render()) }), h('span', {}, `Hide completed projects (${everything.filter((e) => e.completed).length}). They stay on their song’s Completed tab.`)) : null,
         h('p', { class: 'muted tiny' }, `${all.length} saved. A projects file holds the ${adapter.noun}s, not the media: it names each file so Replace missing files can find it again.`),
         list,
+        deletedBox(adapter, render),
+        backupLine(),
         meter,
       ].filter(Boolean),
     );

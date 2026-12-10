@@ -12,6 +12,7 @@ const { pathToFileURL } = require('node:url');
 const { SCHEME, HOST, ORIGIN, MEDIA_PREFIX, BASE_HEADERS, appFile, fileResponse, mediaType } = require('./serve.cjs');
 const { createLinks } = require('./links.cjs');
 const { createNative } = require('./native.cjs');
+const { createBackups } = require('./backups.cjs');
 const { createExportStreams } = require('./export-stream.cjs');
 const { defaultVideoDir } = require('./paths.cjs');
 const { BRIDGE_VERSION, CAPABILITIES, NATIVE_TOOLS, externalAllowed, fromApp } = require('./policy.cjs');
@@ -25,6 +26,7 @@ protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: 
 
 let links = null;
 let native = null;
+let backups = null; // backups.cjs: the rolling backup folder
 let streams = null; // export-stream.cjs: exports written straight to a file the person picks
 let api = null; // server-api.js (ES module, loaded once)
 let win = null;
@@ -116,6 +118,34 @@ function lockNavigation(contents) {
   contents.on('will-attach-webview', (e) => e.preventDefault());
 }
 
+/**
+ * Closing the app window: ask the page for a last backup first (it replies on 'backups:closed'), but never wait
+ * more than 5 seconds, and never at all when the page is gone or does not answer.
+ */
+function closeWithBackup(w) {
+  let done = false;
+  w.on('close', (e) => {
+    if (done || w.isDestroyed() || w.webContents.isDestroyed()) return;
+    e.preventDefault();
+    done = true;
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      ipcMain.removeListener('backups:closed', onClosed);
+      if (!w.isDestroyed()) w.close();
+    };
+    const onClosed = (ev) => ev.sender === w.webContents && finish();
+    ipcMain.on('backups:closed', onClosed);
+    setTimeout(finish, 5000);
+    try {
+      w.webContents.send('backups:closing');
+    } catch {
+      finish();
+    }
+  });
+}
+
 async function createWindow(page = '/') {
   const s = await loadWindowState();
   const w = new BrowserWindow({
@@ -133,6 +163,7 @@ async function createWindow(page = '/') {
   trackWindowState(w);
   lockNavigation(w.webContents);
   w.once('ready-to-show', () => w.show());
+  if (page === '/') closeWithBackup(w);
   await w.loadURL(`${ORIGIN}${page}`);
   return w;
 }
@@ -154,6 +185,15 @@ const holds = new Map(); // export token -> { blocker, contents, realtime }
 async function diskSpace() {
   try {
     const s = await fsp.statfs(app.getPath('userData'));
+    return { free: s.bavail * s.bsize, total: s.blocks * s.bsize };
+  } catch {
+    return { free: null, total: null };
+  }
+}
+
+async function freeIn(dir) {
+  try {
+    const s = await fsp.statfs(dir);
     return { free: s.bavail * s.bsize, total: s.blocks * s.bsize };
   } catch {
     return { free: null, total: null };
@@ -280,6 +320,38 @@ function registerBridge() {
     shell.showItemInFolder(String(p));
     return true;
   });
+  // Rolling backups (electron/backups.cjs): the page decides when and what to keep; this stores the files
+  handle('backups:info', async () => {
+    const dir = await backups.dir();
+    // statfs the folder, or its nearest existing parent while it does not exist yet
+    let probe = dir;
+    while (probe && probe !== path.dirname(probe) && !(await fsp.stat(probe).catch(() => null))) probe = path.dirname(probe);
+    return { dir, defaultDir: backups.defaultDir(), isDefault: dir === backups.defaultDir(), ...(await freeIn(probe)) };
+  });
+  handle('backups:list', () => backups.list());
+  handle('backups:write', (_e, name, text) => backups.write(name, text));
+  handle('backups:read', (_e, name) => backups.read(name));
+  handle('backups:remove', (_e, name) => backups.remove(name));
+  handle('backups:reset', async () => {
+    await backups.setDir(null);
+    return true;
+  });
+  handle('backups:pickDir', async (event) => {
+    if (DEV && process.env.PVM_BACKUP_DIR) {
+      // dev-only test hook (never in a packaged app): the folder without a dialog
+      await backups.setDir(path.resolve(process.env.PVM_BACKUP_DIR));
+      return true;
+    }
+    const r = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), { title: 'Choose a folder for the backups', buttonLabel: 'Back up here', defaultPath: await backups.dir(), properties: ['openDirectory', 'createDirectory'] });
+    if (r.canceled || !r.filePaths || !r.filePaths[0]) return null;
+    await backups.setDir(r.filePaths[0]);
+    return true;
+  });
+  handle('backups:reveal', async () => {
+    const dir = await backups.dir();
+    await fsp.mkdir(dir, { recursive: true });
+    return (await shell.openPath(dir)) === '';
+  });
   // Native tools (electron/native.cjs): whisper.cpp for faster lyric sync and captions. The binary is put in
   // <userData>/bin by the person; models are downloaded after they agree. Progress goes back as 'native:event'.
   handle('native:run', async (event, name, args, opts = {}) => {
@@ -332,6 +404,10 @@ app.whenReady().then(async () => {
   api = await import(pathToFileURL(path.join(ROOT, 'server-api.js')).href);
   links = createLinks({ configDir: app.getPath('userData') });
   native = createNative({ dir: app.getPath('userData') });
+  backups = createBackups({
+    userData: app.getPath('userData'),
+    freeBytes: async (dir) => (await freeIn(dir)).free,
+  });
   streams = createExportStreams({
     freeBytes: async (dir) => {
       try {

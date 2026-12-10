@@ -138,17 +138,27 @@ export const workspaceBackup = (ws, mediaNames = null, opts = {}) => {
   // workspaceBackup(ws, { withoutFans: true }) also works: an options object in the second place
   if (mediaNames && mediaNames.withoutFans !== undefined && opts && !Object.keys(opts).length) [mediaNames, opts] = [null, mediaNames];
   const out = opts && opts.withoutFans ? { ...ws, artists: ws.artists.map((a) => ({ ...a, fans: [] })) } : ws;
-  return workspaceJson(out, mediaNames, opts && opts.projects);
+  return workspaceJson(out, mediaNames, opts && opts.projects, opts && opts.settings);
 };
 // `projects`: the Projects library ({ video: [saved edits], photo: [designs] }), left out when empty
-const workspaceJson = (ws, mediaNames, projects = null) => {
+// `settings`: the app settings without keys or secrets (automatic backups only; the manual backup leaves them out)
+const workspaceJson = (ws, mediaNames, projects = null, settings = null) => {
   const hasProjects = projects && ((projects.video || []).length || (projects.photo || []).length);
-  return JSON.stringify({ promoStudioManager: WORKSPACE_VERSION, savedAt: new Date().toISOString(), ...ws, ...(mediaNames && Object.keys(mediaNames).length ? { mediaNames } : {}), ...(hasProjects ? { projects } : {}) }, null, 1);
+  return JSON.stringify({ promoStudioManager: WORKSPACE_VERSION, savedAt: new Date().toISOString(), ...ws, ...(mediaNames && Object.keys(mediaNames).length ? { mediaNames } : {}), ...(hasProjects ? { projects } : {}), ...(settings && Object.keys(settings).length ? { settings } : {}) }, null, 1);
 };
 /** The Projects library a backup carries ({ video, photo }), or null (older backups have none). */
 export function backupProjects(text) {
   try {
     const p = JSON.parse(text).projects;
+    return p && typeof p === 'object' && !Array.isArray(p) ? p : null;
+  } catch {
+    return null;
+  }
+}
+/** The settings an automatic backup carries (no keys or secrets), or null. */
+export function backupSettings(text) {
+  try {
+    const p = JSON.parse(text).settings;
     return p && typeof p === 'object' && !Array.isArray(p) ? p : null;
   } catch {
     return null;
@@ -175,5 +185,6 @@ export function parseWorkspaceBackup(text) {
   delete raw.savedAt;
   delete raw.mediaNames;
   delete raw.projects;
+  delete raw.settings;
   return normalizeWorkspace(raw);
 }

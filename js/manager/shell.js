@@ -24,6 +24,7 @@ import { buildFans } from './page-fans.js';
 import { paneX } from '../panes-ui.js';
 import { openExportDialog, openImportDialog } from '../everything-ui.js';
 import { isDesktop } from '../desktop.js';
+import { openBackups } from '../autobackup-ui.js';
 import { songAudioId } from '../playthrough.js';
 
 const VIEW_KEY = 'pvm.manager.view.v1';
@@ -200,12 +201,38 @@ export function createManager({ root, studio }) {
     store.replace(viewOf(ws));
     studio.artistsChanged && studio.artistsChanged();
   };
+  /**
+   * Put a backup's text in place of the workspace (the Restore button and the automatic backups' Restore). The
+   * backup's saved projects are added next to the ones here and Undo restore leaves them. Resolves { artists, songs, video, photo }.
+   */
+  const restoreFromText = async (text) => {
+    const next = parseWorkspaceBackup(text);
+    // keep what's here now (in memory only: a second copy in storage would double the Manager's
+    // footprint), so the restore can be undone while the undo bar is up
+    const before = JSON.parse(JSON.stringify(current()));
+    studio.learnNames && studio.learnNames(backupMediaNames(text)); // so files this browser doesn't have can be asked for by name
+    replaceWorkspace(next);
+    const editsAt = edits;
+    // saved projects in the backup are added next to the ones here (none are replaced, and Undo restore leaves them)
+    const got = studio.restoreProjects ? await studio.restoreProjects(backupProjects(text)) : { video: 0, photo: 0 };
+    const extra = [got.video ? `${got.video} video project${got.video === 1 ? '' : 's'}` : '', got.photo ? `${got.photo} design${got.photo === 1 ? '' : 's'}` : ''].filter(Boolean).join(' and ');
+    toast(extra ? `Backup restored, with ${extra} added to Projects` : 'Backup restored');
+    offerUndo('Backup restored.', 'Undo restore', () => {
+      // undoing puts back exactly what you had before; changes made since the restore go with it
+      const since = edits - editsAt;
+      if (since && !confirm(`Undo the restore? The ${since} change${since === 1 ? '' : 's'} you made since restoring will be undone too.`)) return;
+      replaceWorkspace(before);
+      toast('Put back what you had before the restore.');
+    });
+    return { artists: next.artists.length, songs: next.artists.reduce((n, a) => n + a.songs.length, 0), video: got.video, photo: got.photo };
+  };
   const tools = h(
     'div',
     { class: 'mgr-tools' },
     status,
     backupNote,
     button('Back up', backUp, { iconName: 'download', variant: 'sm ghost', title: 'Download every artist in the manager as one file' }),
+    button('Backups', () => openBackups(), { iconName: 'settings', variant: 'sm ghost', title: 'Settings: automatic backups, the folder, and the copies you can restore' }),
     fansNote,
     fanless,
     button('Restore', async () => {
@@ -216,23 +243,8 @@ export function createManager({ root, studio }) {
         const next = parseWorkspaceBackup(text);
         const songs = next.artists.reduce((n, a) => n + a.songs.length, 0);
         if (!confirm(`Replace everything in the manager with this backup (${next.artists.length} artist${next.artists.length > 1 ? 's' : ''}, ${songs} songs)? You can undo this right after.`)) return;
-        // keep what's here now (in memory only: a second copy in storage would double the Manager's
-        // footprint), so the restore can be undone while the undo bar is up
-        const before = JSON.parse(JSON.stringify(current()));
-        studio.learnNames && studio.learnNames(backupMediaNames(text)); // so files this browser doesn't have can be asked for by name
-        replaceWorkspace(next);
-        const editsAt = edits;
-        // saved projects in the backup are added next to the ones here (none are replaced, and Undo restore leaves them)
-        const got = studio.restoreProjects ? await studio.restoreProjects(backupProjects(text)) : { video: 0, photo: 0 };
-        const extra = [got.video ? `${got.video} video project${got.video === 1 ? '' : 's'}` : '', got.photo ? `${got.photo} design${got.photo === 1 ? '' : 's'}` : ''].filter(Boolean).join(' and ');
-        toast(extra ? `Backup restored, with ${extra} added to Projects` : 'Backup restored');
-        offerUndo('Backup restored.', 'Undo restore', () => {
-          // undoing puts back exactly what you had before; changes made since the restore go with it
-          const since = edits - editsAt;
-          if (since && !confirm(`Undo the restore? The ${since} change${since === 1 ? '' : 's'} you made since restoring will be undone too.`)) return;
-          replaceWorkspace(before);
-          toast('Put back what you had before the restore.');
-        });
+        if (studio.beforeRisky) await studio.beforeRisky('before-restore'); // a safety backup of what is here now
+        await restoreFromText(text);
       } catch (e) {
         toast(e.message, 'error', 5000);
       }
@@ -346,6 +358,8 @@ export function createManager({ root, studio }) {
     backupDue: () => backupDue(readBackupInfo()),
     backUp,
     backUpWithoutFans,
+    backupText,
+    restoreFromText,
     get combined() {
       return !!view.combined;
     },
@@ -475,5 +489,8 @@ export function createManager({ root, studio }) {
     redo: () => store.canRedo() && store.redo(),
     /** Download the backup file (the Storage section's reminder). */
     backUp: () => backUp(),
+    /** The backup file's text (automatic backups pass { settings }) and putting such a text in place. */
+    backupText: (opts) => backupText(opts),
+    restoreFromText: (text) => restoreFromText(text),
   };
 }

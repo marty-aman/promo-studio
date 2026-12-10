@@ -115,6 +115,26 @@ contextBridge.exposeInMainWorld('desktop', {
       return () => ipcRenderer.removeListener('native:event', f);
     },
   },
+  backups: {
+    /** { dir, defaultDir, isDefault, free, total } of the backup folder. */
+    info: () => call('backups:info'),
+    /** [{ name, size, mtime }]; write(name, text), read(name), remove(name). Names are backup-YYYYMMDD-HHMMSS-NNN.json or backups-index.json. */
+    list: () => call('backups:list'),
+    write: (name, text) => call('backups:write', String(name), String(text)),
+    read: (name) => call('backups:read', String(name)),
+    remove: (name) => call('backups:remove', String(name)),
+    /** Choose another folder (the native dialog); resolves the new info, or null when cancelled. reset() goes back to the default. */
+    pickDir: () => call('backups:pickDir'),
+    reset: () => call('backups:reset'),
+    /** Open the folder in Finder. */
+    reveal: () => call('backups:reveal'),
+    /** The app is closing: main asks the page for a last backup through this. cb() returns a promise; the window waits for it (about 5 s). */
+    onClosing: (cb) => {
+      const f = () => Promise.resolve(cb()).catch(() => {}).then(() => ipcRenderer.send('backups:closed'));
+      ipcRenderer.on('backups:closing', f);
+      return () => ipcRenderer.removeListener('backups:closing', f);
+    },
+  },
   exports: {
     /** An export starts: keep the Mac awake; `realtime` also keeps timers running in the background. Resolves a token. */
     begin: (opts) => call('export:begin', { realtime: !!(opts && opts.realtime) }),
