@@ -4,6 +4,7 @@ import { media, clipElement, pruneClipElements, tabTimeline, drumTimeline, drumH
 import { midiNotesFor } from './midiviz.js';
 import { gameChart } from './gamechart.js';
 import { isVisible } from './state.js';
+import { linkedSilent, linkedRowVis, findLinkedClip, rowKeyOf } from './linkedaudio.js';
 import { renderFrame } from './renderer.js';
 import { gridOf } from './tempo.js';
 import { peakOf } from './studioedit.js';
@@ -430,13 +431,17 @@ export class Engine {
     }
     for (const a of p.audioTracks) {
       if (a.disabled) continue; // turned off: its player is let go, like a deleted block's
+      // a block linked to a clip (linkedaudio.js) is silent when its clip is off or its layer hidden, or its row muted
+      const link = a.linkId ? findLinkedClip(p, a.linkId) : null;
+      const on = vis(`audio:${a.id}`) && !(link && (linkedSilent(p, a) || !vis(linkedRowVis(rowKeyOf(link)))));
       audioItems.push({
         key: a.id,
         mediaId: a.mediaId,
         start: a.start,
         end: a.start + a.duration,
-        target: a.in + (t - a.start),
-        volume: vis(`audio:${a.id}`) ? a.volume ?? 1 : 0,
+        target: a.in + (t - a.start) * (a.speed || 1),
+        rate: a.speed || 1,
+        volume: on ? a.volume ?? 1 : 0,
         fadeIn: a.fadeIn || 0,
         fadeOut: a.fadeOut || 0,
       });
@@ -460,6 +465,7 @@ export class Engine {
       const node = this._node(el);
       const active = t >= a.start && t < a.end && a.target >= 0 && a.target < (el.duration || Infinity);
       if (node) node.gain.gain.value = active ? a.volume * fadeGain(t, a.start, a.end, a.fadeIn, a.fadeOut) : 0;
+      if ((a.rate || 1) !== el.playbackRate) el.playbackRate = a.rate || 1; // a sped-up clip's sound keeps its pitch (preservesPitch)
       if (active && playing) {
         if (force || Math.abs(el.currentTime - a.target) > 0.12) el.currentTime = a.target;
         if (el.paused) el.play().catch(() => {});

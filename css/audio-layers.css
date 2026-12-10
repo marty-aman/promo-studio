@@ -1,0 +1,13 @@
+/* Audio layers linked to a video clip (js/linkedaudio.js): the row under the clip's row, the chain on its blocks. */
+.tl-block.aud.linked { border-style: dashed; }
+.tl-block.aud.linked .tl-label { padding-left: 22px; }
+/* the chain is a button: click it to desync the sound from its video (a broken chain), click again to re-sync */
+.tl-block.aud.linked .tl-chain { position: absolute; left: 2px; top: 2px; z-index: 2; width: 20px; height: 20px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 4px; background: rgba(0, 0, 0, 0.35); color: #fff; cursor: pointer; }
+.tl-block.aud.linked .tl-chain:hover { background: rgba(0, 0, 0, 0.6); }
+.tl-block.aud.linked.desynced { border-style: solid; border-color: #ffb454; background: rgba(255, 180, 84, 0.16); }
+.tl-block.aud.linked.desynced .tl-chain { background: #ffb454; color: #1a1205; }
+body.touch .tl-block.aud.linked .tl-chain { width: 28px; height: 28px; }
+body.touch .tl-block.aud.linked .tl-label { padding-left: 32px; }
+.tl-track.linkedrow { background: rgba(45, 212, 191, 0.04); }
+.linked-note { margin: 4px 0 8px; }
+.linked-note .muted { margin: 0 0 6px; }

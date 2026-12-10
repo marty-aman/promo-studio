@@ -3,6 +3,7 @@
 import { layoutClips, timelineToSong, wordTimings, savedWordTimes, splitClip, clamp, uid } from './core.js';
 import { findClip } from './state.js';
 import { valueAt } from './keyframes.js';
+import { syncLinked, splitLinked, blockCopy, pasteLinked, unlinkBlock, blockOf } from './linkedaudio.js';
 
 const MIN = 0.05; // a piece shorter than this is not worth making
 const copy = (x) => JSON.parse(JSON.stringify(x));
@@ -131,7 +132,8 @@ export function splitItem(d, sel, t, makeId = uid) {
   if (sel.type === 'audio') {
     const local = t - item.start;
     if (local <= MIN || local >= item.duration - MIN) return { error: `Move the playhead inside the ${what} to split it.` };
-    const b = { ...copy(item), id: makeId('aud'), start: r3(t), in: r3(item.in + local), duration: r3(item.duration - local), fadeIn: 0 };
+    unlinkBlock(d, item); // cut on its own (a J or L cut): the two pieces no longer follow the clip
+    const b = { ...copy(item), id: makeId('aud'), start: r3(t), in: r3(item.in + (local * (item.speed || 1))), duration: r3(item.duration - local), fadeIn: 0 };
     item.duration = r3(local);
     item.fadeOut = 0;
     list.splice(idx + 1, 0, b);
@@ -182,12 +184,14 @@ export function splitClipAt(d, id, t, makeId = uid) {
     parts[1].start = r3(f.clip.start + parts[0].duration);
     const i = f.layer.clips.findIndex((c) => c.id === id);
     f.layer.clips.splice(i, 1, ...parts);
+    splitLinked(d, f.clip.linkId, parts, makeId);
     return { sel: { type: 'clip', id: parts[1].id } };
   }
   const laid = layoutClips(d.clips).find((l) => l.clip.id === id);
   const parts = laid && splitClip(f.clip, t - laid.start, () => makeId('clip'));
   if (!parts) return { error: 'Move the playhead inside the clip to split it.' };
   d.clips.splice(laid.index, 1, ...parts);
+  splitLinked(d, f.clip.linkId, parts, makeId);
   return { sel: { type: 'clip', id: parts[1].id } };
 }
 
@@ -208,11 +212,14 @@ export function copyItem(p, sel) {
   if (!sel) return null;
   if (sel.type === 'clip') {
     const f = findClip(p, sel.id);
-    return f.clip ? { type: 'clip', item: copy(f.clip), layerId: f.layer ? f.layer.id : null } : null;
+    if (!f.clip) return null;
+    const block = blockCopy(p, f.clip); // its sound goes with it (linkedaudio.js)
+    return { type: 'clip', item: copy(f.clip), layerId: f.layer ? f.layer.id : null, ...(block ? { block } : {}) };
   }
   if (sel.type === 'layer') {
     const L = (p.layers || []).find((l) => l.id === sel.id);
-    return L ? { type: 'layer', item: copy(L) } : null;
+    const blocks = L && L.type === 'video' ? L.clips.map((c) => blockCopy(p, c)).filter(Boolean) : [];
+    return L ? { type: 'layer', item: copy(L), ...(blocks.length ? { blocks } : {}) } : null;
   }
   const f = listFor(p, sel);
   return f ? { type: sel.type, item: copy(f.item) } : null;
@@ -233,6 +240,7 @@ export function pasteItem(d, clip, { mode = 'at', t = 0 } = {}, makeId = uid) {
       if (!L) return { error: 'There is no video layer to paste this clip into.' };
       c.start = r3(mode === 'after' ? item.start + item.duration : t);
       L.clips.push(c);
+      pasteLinked(d, [c], clip.block ? [clip.block] : [], makeId);
       return { sel: { type: 'clip', id: c.id } };
     }
     // the main lane is one sequence: after the original, or before the first clip that ends past the playhead's middle
@@ -245,16 +253,19 @@ export function pasteItem(d, clip, { mode = 'at', t = 0 } = {}, makeId = uid) {
       at = laid.filter((l) => (l.start + l.end) / 2 < t).length;
     }
     d.clips.splice(at, 0, c);
+    pasteLinked(d, [c], clip.block ? [clip.block] : [], makeId);
     return { sel: { type: 'clip', id: c.id } };
   }
   if (type === 'layer') {
     const L = freshLayer(item, makeId);
     const i = mode === 'after' ? d.layers.findIndex((x) => x.id === item.id) : -1;
     d.layers.splice(i >= 0 ? i + 1 : d.layers.length, 0, L);
+    if (L.clips) pasteLinked(d, L.clips, clip.blocks, makeId);
     return { sel: { type: 'layer', id: L.id } };
   }
   if (type === 'audio') {
     const c = { ...copy(item), id: makeId('aud') };
+    delete c.linkId; // a copy of a sound alone is an ordinary audio block
     c.start = r3(clamp(mode === 'after' ? item.start + item.duration : t, 0, room(c.duration)));
     d.audioTracks.push(c);
     return { sel: { type: 'audio', id: c.id } };
@@ -365,6 +376,7 @@ export function applyLayerMove(d, plan, makeId = uid) {
     E[t.m.to].clips.push(t.c);
     to.add(E[t.m.to].id);
   }
+  syncLinked(d); // a moved clip's sound follows it
   return { layers: [...to], made: [...below, ...above].map((L) => L.id) };
 }
 

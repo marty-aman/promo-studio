@@ -64,6 +64,8 @@ import { handTimedCount, wordsStale, clearHandWords } from './wordtiming.js';
 
 const themeState = { motion: false };
 import { ensureLayerAnalyses, videoWaveform } from './media.js';
+import { linkNewClip, linkAudioToggle, clipSoundSection, linkedBlockNote } from './panel-linkedaudio.js';
+import { syncLinked, isSynced } from './linkedaudio.js';
 import { syncPoint, autoLineUp, describeSyncPoint, inForSyncPoint } from './clipsync.js';
 import { savedOn, sameVideoSync } from './songsync.js';
 import { placeIn, placeOnPoint, pointToDirection, directionToPoint } from './clipplace.js';
@@ -204,6 +206,7 @@ export function createPanels({ store, engine, ui }) {
           const laid = layoutClips(d.clips).find((l) => l.clip.id === clip.id);
           clip.in = inForSyncPoint(pt, laid ? laid.start : 0, songOffsetAt(laid ? laid.start : 0, d.song), rec.duration, clip.duration);
         }
+        if (pt == null) linkNewClip(d, rec, clip.id); // its sound as its own audio layer (linkedaudio.js)
         const total = d.clips.reduce((s, c) => s + c.duration, 0);
         if (d.clips.length === 1 && !d.song) d.duration = Math.max(d.duration, +(total + (d.endCard.enabled ? d.endCard.duration : 0)).toFixed(2));
       });
@@ -1797,6 +1800,7 @@ export function createPanels({ store, engine, ui }) {
         const made = clipLayer(store.get(), rec, engine.t);
         store.update((d) => {
           d.layers = [...(d.layers || []), made.layer];
+          linkNewClip(d, rec, made.clip.id);
         });
         ui.select({ type: 'layer', id: made.layer.id });
         toast(made.trimmed ? 'Added as a new layer (cut to the end of the edit)' : 'Added as a new layer');
@@ -2383,7 +2387,7 @@ export function createPanels({ store, engine, ui }) {
         tempoControl(b, { store, engine, ui }, projectTarget(), { title: 'Project tempo' }),
       ),
       section('Extra audio', h('p', { class: 'muted small' }, 'Voice-over, a riser or sound effects. Each gets its own track; it starts at the playhead.'), tracks, button('Add audio file', addAudio, { iconName: 'plus' })),
-      section('Video clip sound', h('p', { class: 'muted small' }, 'Clips are muted by default so your song is clean. Select a clip on the timeline to turn its own sound up.')),
+      section('Video clip sound', h('p', { class: 'muted small' }, 'Clips are muted by default so your song is clean. Select a clip on the timeline to turn its own sound up.'), linkAudioToggle()),
     );
   }
 
@@ -2433,6 +2437,7 @@ export function createPanels({ store, engine, ui }) {
     const state = videoWaveform(rec, () => ui.refreshPanels(true));
     if (state === 'pending') return section('Sound sync', h('p', { class: 'muted small' }, 'Reading the video’s sound…'));
     if (state === 'none') return section('Sound sync', h('p', { class: 'muted small' }, 'This video has no sound, so there’s nothing to line up. Drag the clip on the timeline to place it by eye.'));
+    if (state === 'skipped' || state === 'failed') return section('Sound sync', h('p', { class: 'muted small' }, `This video’s sound could not be read (${state === 'skipped' ? 'the file is too large' : 'the browser could not decode it'}), so it can’t be lined up here. Drag the clip on the timeline to place it by eye.`));
     if (!song) return section('Sound sync', h('p', { class: 'muted small' }, 'Choose the song (Audio tab) to line this video’s sound up with it.'));
     const W = 600;
     const H = 96;
@@ -2507,6 +2512,7 @@ export function createPanels({ store, engine, ui }) {
         x.duration = r.duration;
         if (findClip(d, sel.id).layer) x.start = r.start;
         if (d.song && !hasSongParts(d.song)) d.song.offset = r.songOffset; // several song parts: the song's start stays
+        syncLinked(d);
       }, key);
       return r;
     };
@@ -3375,7 +3381,7 @@ export function createPanels({ store, engine, ui }) {
       const rec = media.get(clip.mediaId);
       const c = (fn) => (d, v) => {
         const x = findClip(d, sel.id).clip;
-        if (x) fn(x, v, d);
+        if (x) (fn(x, v, d), syncLinked(d)); // a linked sound follows its clip's timing
       };
       const isVideo = clip.kind === 'video';
       const G = () => findClip(store.get(), sel.id).clip || {};
@@ -3388,16 +3394,7 @@ export function createPanels({ store, engine, ui }) {
           'div',
           { class: 'row' },
           button('Split at playhead', () => ui.split(), { iconName: 'scissors', variant: 'sm' }),
-          button('Duplicate', () => store.update((d) => {
-            const f = findClip(d, sel.id);
-            if (f.layer) {
-              const L = d.layers.find((x) => x.id === f.layer.id);
-              L.clips.push({ ...structuredClone(f.clip), id: uid('clip'), start: +(f.clip.start + f.clip.duration).toFixed(3) });
-            } else {
-              const i = d.clips.findIndex((x) => x.id === sel.id);
-              d.clips.splice(i + 1, 0, { ...structuredClone(d.clips[i]), id: uid('clip') });
-            }
-          }), { iconName: 'copy', variant: 'sm' }),
+          button('Duplicate', () => ui.duplicate(), { iconName: 'copy', variant: 'sm' }), // one path for every kind (its linked sound is copied too)
           ovl ? null : iconButton('arrowLeft', 'Move earlier', () => moveClip(-1), 'ghost'),
           ovl ? null : iconButton('arrowRight', 'Move later', () => moveClip(1), 'ghost'),
           iconButton('trash', 'Delete clip', () => ui.deleteSelection(), 'ghost danger'),
@@ -3548,7 +3545,7 @@ export function createPanels({ store, engine, ui }) {
           b.select('Mirror', () => findClip(store.get(), sel.id).clip?.effects?.mirror || 'none', c((x, v) => (x.effects = { ...(x.effects || {}), mirror: v })), MIRRORS),
           button('Clear effects', () => store.update(c((x) => (x.effects = {}))), { variant: 'ghost sm' }),
         ),
-        isVideo ? section('Clip sound', b.range('Volume', () => findClip(store.get(), sel.id).clip?.volume, c((x, v) => (x.volume = v)), { min: 0, max: 1.5, step: 0.01, fmt: (v) => (v ? `${Math.round(v * 100)}%` : 'Muted') })) : null,
+        isVideo ? clipSoundSection({ store, ui, sel, volume: b.range('Volume', () => findClip(store.get(), sel.id).clip?.volume, c((x, v) => (x.volume = v)), { min: 0, max: 1.5, step: 0.01, fmt: (v) => (v ? `${Math.round(v * 100)}%` : 'Muted') }) }) : null,
       );
     }
     if (sel.type === 'lyric') {
@@ -3641,12 +3638,14 @@ export function createPanels({ store, engine, ui }) {
         'div',
         {},
         h('div', { class: 'insp-title' }, icon('music', 16), h('span', {}, rec ? rec.name : 'Audio')),
-        h('div', { class: 'grid2' }, b.number('Starts at (s)', () => get().start, A((x, v) => (x.start = v)), { min: 0, step: 0.05 }), b.number('Length (s)', () => get().duration, A((x, v) => (x.duration = Math.min(v, (rec?.duration || v) - x.in))), { min: 0.2, step: 0.05 })),
-        b.number('From (s into the file)', () => get().in, A((x, v) => (x.in = Math.min(v, Math.max(0, (rec?.duration || 0) - 0.2)))), { min: 0, step: 0.05 }),
+        linkedBlockNote({ store, a }),
+        // a sound linked to its clip takes its timing from the clip: its own timing fields come with Desync audio
+        isSynced(p, a) ? null : h('div', { class: 'grid2' }, b.number('Starts at (s)', () => get().start, A((x, v) => (x.start = v)), { min: 0, step: 0.05 }), b.number('Length (s)', () => get().duration, A((x, v) => (x.duration = Math.min(v, (rec?.duration || v) - x.in))), { min: 0.2, step: 0.05 })),
+        isSynced(p, a) ? null : b.number('From (s into the file)', () => get().in, A((x, v) => (x.in = Math.min(v, Math.max(0, (rec?.duration || 0) - 0.2)))), { min: 0, step: 0.05 }),
         b.range('Volume', () => get().volume, A((x, v) => (x.volume = v)), { min: 0, max: 1.5, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` }),
         h('div', { class: 'grid2' }, b.number('Fade in (s)', () => get().fadeIn, A((x, v) => (x.fadeIn = v)), { min: 0, step: 0.1 }), b.number('Fade out (s)', () => get().fadeOut, A((x, v) => (x.fadeOut = v)), { min: 0, step: 0.1 })),
         rec ? section('Captions', speechCaptionsFor(sel, speechEnv(sel))) : null,
-        button('Move to playhead', () => store.update(A((x) => (x.start = +engine.t.toFixed(2)))), { variant: 'sm' }),
+        isSynced(p, a) ? null : button('Move to playhead', () => store.update(A((x) => (x.start = +engine.t.toFixed(2)))), { variant: 'sm' }),
         iconButton('trash', 'Delete audio track', () => ui.deleteSelection(), 'ghost danger'),
       );
     }
@@ -3675,6 +3674,7 @@ export function createPanels({ store, engine, ui }) {
       const j = i + dir;
       if (j < 0 || j >= d.clips.length) return;
       [d.clips[i], d.clips[j]] = [d.clips[j], d.clips[i]];
+      syncLinked(d);
     });
   }
 

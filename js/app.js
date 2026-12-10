@@ -1,4 +1,6 @@
 // App shell: layout, wiring, keyboard shortcuts and autosave.
+import { linkNewClip } from './panel-linkedaudio.js';
+import { syncLinked } from './linkedaudio.js';
 import { openSongPart, partSummary, templatePartPicker, templatePartChoice, templatePartPicked } from './panel-songpart.js';
 import { editSignature } from './songpart.js';
 import { ASPECTS, clipAt, layoutClips, splitClip, clamp, linesFromText, timelineToSong, songOffsetAt, uid, detectBeats, NEW_CHART_OFFSET } from './core.js';
@@ -494,6 +496,7 @@ const ui = {
       return this.select(null);
     }
     store.update((d) => {
+      if (sel.type === 'clip' || sel.type === 'audio' || sel.type === 'layer') deleteGroup(d, [sel]); // a clip's linked sound goes with it
       if (sel.type === 'clip') d.clips = d.clips.filter((c) => c.id !== sel.id);
       if (sel.type === 'lyric') d.lyrics = d.lyrics.filter((c) => c.id !== sel.id);
       if (sel.type === 'text') d.texts = d.texts.filter((c) => c.id !== sel.id);
@@ -2244,6 +2247,7 @@ function addPlaythroughClip(rec, how) {
       c.in = w.in;
       c.speed = w.speed;
       c.duration = Math.max(0.5, +Math.min(c.duration, ((rec.duration || Infinity) - c.in) / c.speed).toFixed(2)); // only what is left of the video
+      syncLinked(d); // its linked sound follows the new in-point, speed and length
     });
     return;
   }
@@ -2261,6 +2265,7 @@ function addPlaythroughClip(rec, how) {
     clip.duration = Math.max(0.5, +Math.min(clip.duration, ((rec.duration || Infinity) - clip.in) / clip.speed).toFixed(2));
     clip.start = +(clip.start + w.start).toFixed(3);
     L.clips.push(clip);
+    linkNewClip(d, rec, clip.id);
     selectId = L.id;
   });
   toast(`Added “${rec.name}” as picture-in-picture${map && map.kind !== 'none' ? ', lined up with the song' : ''}`);
@@ -2293,6 +2298,7 @@ function sendToEdit(rec, how) {
       const pt = songSync.videoPoint(rec);
       if (pt != null) clip.in = inForSyncPoint(pt, clip.start, songOffsetAt(clip.start, d.song), rec.duration, clip.duration);
       L.clips.push(clip);
+      if (pt == null) linkNewClip(d, rec, clip.id); // its sound as its own audio layer (linkedaudio.js)
       selectId = L.id;
     } else if (how === 'drums') {
       const L = { ...makeLayer(d, 'drums'), source: 'audio', mediaId: rec.id, offset: 0, name: `Drums: ${rec.name.replace(/\.[a-z0-9]+$/i, '')}` };

@@ -1,6 +1,7 @@
 // Layers panel: add, show/hide, reorder and edit stacked layers
 // (video layers, guitar tabs, drum charts, audio visualizers).
 import { uid, timelineToSong, songToTimeline, formatTime, NEW_CHART_OFFSET } from './core.js';
+import { linkNewClip } from './panel-linkedaudio.js';
 import { LAYER_TYPES, isVisible, findLayer } from './state.js';
 import { media, tabTimeline, drumTimeline, drumHitsFromStem, vizFeatures } from './media.js';
 import { MIDI_ACCEPT, noteCounts } from './midi.js';
@@ -491,7 +492,10 @@ export function buildLayersPanel(b, ctx, opts = {}) {
         const rec = media.get(pick.value);
         if (!rec) return toast('Upload a clip or find one in Stock video (Video tab) first.', 'error');
         const clip = makeOverlayClip(rec, engine.t);
-        store.update(set((x) => x.clips.push(clip)));
+        store.update((d) => {
+          set((x) => x.clips.push(clip))(d);
+          linkNewClip(d, rec, clip.id); // its sound as its own audio layer (linkedaudio.js)
+        });
         ui.select({ type: 'clip', id: clip.id });
       };
       const frame = (k) => store.update(set((x) => x.clips.forEach((c) => FRAMINGS[k].apply(c))));
