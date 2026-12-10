@@ -9,6 +9,7 @@ import { savedOptions } from './tplopts.js';
 import { syncLayer } from './layersync.js';
 import { describeSyncPoint, inForSyncPoint } from './clipsync.js';
 import { savedVideoSync, setVideoSync, sameVideoSync, savedTabSync, setTabSync, sameTabSync, syncPatch, tabSyncChanges, videoSyncChange, autoSyncDecision, describeTabSync } from './songsync.js';
+import { watchLengthEdits, freshProject } from './projectlength.js';
 import { createStore, newProject, loadProject, saveProject, FONTS, findClip, loadRecent, saveRecent, setSaveFailHandler } from './state.js';
 import { splitItem, splitClipAt, duplicateItem, copyItem, pasteItem, safeRect, meterFill, meterHold } from './studioedit.js';
 import { liveGroup, inGroup, rowOf, allItems, planMove, applyMove, deleteGroup, copyGroup, pasteGroup, duplicateGroup } from './multimove.js';
@@ -63,7 +64,8 @@ import { installDesktopPage, isDesktop, desktop } from './desktop.js';
 import { maybeWelcome } from './everything-ui.js';
 import { songLyricsPlan, lyricsFromTiming, timingFromLyrics, autoSaveDecision, setSongTiming, keepTiming, retimeLines, timingStale, timingSourceOf, markTimed } from './manager/lyrictiming.js';
 
-const store = createStore(loadProject() || newProject());
+const store = createStore(loadProject() || freshProject());
+watchLengthEdits(store); // a length typed, dragged or set by a template is never replaced by the automatic one
 let manager = null; // the Manager workspace (created below)
 let photo = null; // the Photo Studio (created below)
 let tabPage = null; // Tab Studio, built each time its workspace opens
@@ -440,7 +442,7 @@ const ui = {
     const linked = !!cur.projectId;
     if (!blank && !confirm(`Start a new project? Your media library is kept. The current edit is saved ${linked ? 'in Projects' : 'under Start → Earlier projects'}, and Ctrl+Z brings it back.`)) return;
     const kept = rememberProject(cur);
-    replaceEdit(newProject());
+    replaceEdit(freshProject());
     ui.select(null);
     engine.seek(0);
     if (!blank) toast(linked ? `New project. “${cur.name}” is in Projects (or press Ctrl+Z).` : kept ? 'New project. Your last edit is under Start → Earlier projects (or press Ctrl+Z).' : 'New project. The last edit could not be kept in the list (the browser’s storage is full), but Ctrl+Z still brings it back.', 'info', 6000);
@@ -1373,7 +1375,7 @@ manager = createManager({
       if (store.get().managerSongId !== song.id) this.openPromo(song);
       if (store.get().managerSongId !== song.id) return; // they kept the other edit
       const vid = song.files && song.files.video && media.get(song.files.video.mediaId);
-      if (!store.get().clips.length && vid) panels.actions.addClip(vid);
+      if (!store.get().clips.length && vid) panels.actions.addClip(vid, null, { autoLength: false }); // the Canvas templates set the length
       setMode('studio');
       ui.openTab('templates');
       requestAnimationFrame(() => document.querySelector('[data-canvas]')?.closest('section, details')?.scrollIntoView({ block: 'start' }));
@@ -1401,7 +1403,7 @@ manager = createManager({
       const timed = plan.kind === 'timed';
       const parts = ['title', (song.lyrics.trim() || timed) && 'lyrics', rec && 'song file'].filter(Boolean);
       if ((p.clips.length || p.lyrics.length) && !confirm(`Use “${song.title}” in the current video edit? Its ${parts.join(', ')} replace the edit’s. Undo (Ctrl+Z) in the studio puts them back.`)) return;
-      if (rec) panels.actions.useSong(rec);
+      if (rec) panels.actions.useSong(rec, { autoLength: false }); // Make a promo keeps its own length
       store.update((d) => {
         d.name = `${song.title} promo`;
         d.endCard.title = song.title;
