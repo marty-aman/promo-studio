@@ -3,7 +3,7 @@
 // never deletes it, and one clip can belong to several songs. Pure functions, unit tested.
 import { mid } from './model.js';
 import { normalizeTabSync } from '../songsync.js';
-import { normalizePlaythroughs, songAudioId, playthroughName } from '../playthrough.js';
+import { normalizePlaythroughs, songAudioId, playthroughName, groupPlaythroughs } from '../playthrough.js';
 
 /** Stem parts, in the order they're grouped (the usual mix-sheet order). */
 export const STEM_ROLES = [
@@ -167,7 +167,7 @@ export function studioSongFiles(songs, info) {
       const tabs = f.tabs.map((t) => info(t.mediaId)).filter(Boolean);
       const footage = f.footage.map((c) => info(c.mediaId) && { ...info(c.mediaId), note: c.note }).filter(Boolean);
       const stems = groupStems(f.stems).flatMap((g) => g.stems).map((st) => info(st.mediaId) && { ...info(st.mediaId), role: st.role, label: stemName(st, info(st.mediaId).name) }).filter(Boolean);
-      const playthroughs = (f.playthroughs || []).map((x) => info(x.mediaId) && { ...info(x.mediaId), label: playthroughName(x, info(x.mediaId).name), ptId: x.id, pairs: x.pairs.length }).filter(Boolean);
+      const playthroughs = groupPlaythroughs(f.playthroughs).flatMap((g) => g.items.map((x) => info(x.mediaId) && { ...info(x.mediaId), label: playthroughName(x, info(x.mediaId).name), ptId: x.id, pairs: x.pairs.length, section: g.section })).filter(Boolean);
       return { id: s.id, title: s.title, releaseDate: s.releaseDate || '', video: video || null, footage, stems, tabs, playthroughs };
     })
     .filter((s) => s.video || s.footage.length || s.stems.length || s.tabs.length || s.playthroughs.length)

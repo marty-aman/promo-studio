@@ -588,16 +588,18 @@ export function createPanels({ store, engine, ui }) {
               iconButton('layers', 'Picture-in-picture at the playhead', () => send(m.id, 'overlay'), 'ghost'),
             ),
           ),
-          (s.playthroughs || []).map((m) =>
+          (s.playthroughs || []).map((m, i, all) => [
+            // sorted by section (studioSongFiles): a small heading where the section changes
+            i === 0 || all[i - 1].section !== m.section ? h('div', { class: 'muted tiny song-files-sub', 'data-playthrough-section': m.section }, `${m.section} playthroughs`) : null,
             h(
               'div',
               { class: 'song-files-item', 'data-playthrough': m.ptId },
               m.thumb ? h('img', { src: m.thumb, alt: '' }) : h('span', { class: 'song-files-noimg' }),
-              h('span', { class: 'song-files-name', title: m.name }, `Playthrough: ${m.label}`, m.pairs ? h('span', { class: 'muted tiny' }, ` ${m.pairs} sync pair${m.pairs === 1 ? '' : 's'}`) : null),
+              h('span', { class: 'song-files-name', title: m.name }, m.label, m.pairs ? h('span', { class: 'muted tiny' }, ` ${m.pairs} sync pair${m.pairs === 1 ? '' : 's'}`) : null),
               button('Add', () => send(m.id, 'playthrough'), { iconName: 'plus', variant: 'sm', title: 'Add to the end of the video track, lined up with the song by its sync pairs (its sound stays off)' }),
               iconButton('layers', 'Picture-in-picture at the playhead, lined up with the song', () => send(m.id, 'playthrough-pip'), 'ghost'),
             ),
-          ),
+          ]),
           (s.tabs || []).map((m) =>
             h(
               'div',

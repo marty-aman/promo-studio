@@ -19,3 +19,12 @@
 .pt-pair > span { flex: 1 1 200px; min-width: 0; }
 .pt-nudge, .pt-hear { gap: 4px; }
 @media (max-width: 640px) { .pt-wrap { height: 56px; } .mgr-pt-cmp .row { gap: 6px; } }
+/* sections */
+.mgr-pt-group { display: grid; gap: 6px; margin-bottom: 12px; min-width: 0; }
+.mgr-pt-group.quiet { opacity: 0.75; margin-bottom: 6px; }
+.mgr-pt-ghead { gap: 8px; align-items: center; min-width: 0; }
+.mgr-pt-ghead h3 { margin: 0; font-size: 13px; flex: 1 1 auto; }
+.mgr-pt-move { max-width: 130px; min-width: 0; }
+.mgr-pt-other { gap: 6px; margin-top: 8px; }
+.mgr-pt-custom { flex: 1 1 200px; min-width: 0; }
+.song-files-sub { padding: 4px 0 0; }
