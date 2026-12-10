@@ -90,11 +90,11 @@ test('defaults: fxv gives the old constants, the glitch threshold is exactly 0.9
   close(ob.dy, 0);
 });
 
-test('cleanFx: unknown keys and junk go, numbers stay in range, divisions are the four choices', () => {
+test('cleanFx: unknown keys and junk go, numbers stay in range, divisions are the listed choices', () => {
   assert.equal(cleanFx(null), null);
   assert.equal(cleanFx({}), null);
   assert.equal(cleanFx({ nope: 3, pulse: 'abc' }), null);
-  assert.deepEqual(cleanFx({ pulse: 9, shake: -1, div: 3, shakeBeat: true, shakeDir: 'y', len: '2' }), { pulse: 4, shake: 0, div: 1, len: 2, shakeBeat: true, shakeDir: 'y' });
+  assert.deepEqual(cleanFx({ pulse: 9, shake: -1, div: 10, shakeBeat: true, shakeDir: 'y', len: '2' }), { pulse: 4, shake: 0, div: 1, len: 2, shakeBeat: true, shakeDir: 'y' });
   assert.deepEqual(cleanFx({ div: 0.5, shakeDir: 'both' }), { div: 0.5 });
 });
 

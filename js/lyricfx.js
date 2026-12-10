@@ -13,8 +13,16 @@ export const DIVISIONS = [
   ['2', 'Every 2 beats'],
   ['0.5', 'Every half beat'],
   ['4', 'Every bar (4 beats)'],
+  // other bar lengths (3/4, 5/4, 6/8, 7/4, 9/8, 11/8…): the pulse counts beats from the first one, it does not read the tab's bars
+  ['3', 'Every 3 beats'],
+  ['5', 'Every 5 beats'],
+  ['6', 'Every 6 beats'],
+  ['7', 'Every 7 beats'],
+  ['8', 'Every 8 beats'],
+  ['9', 'Every 9 beats'],
+  ['11', 'Every 11 beats'],
 ];
-const DIV_VALUES = [1, 2, 0.5, 4];
+const DIV_VALUES = [1, 2, 0.5, 4, 3, 5, 6, 7, 8, 9, 11];
 
 const pct = (v) => `${Math.round(v * 100)}%`;
 const times = (v) => `×${(+v).toFixed(2)}`;

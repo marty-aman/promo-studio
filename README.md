@@ -407,6 +407,7 @@ The rail on the left has one **Start** tab for ideas, then a tab for each kind o
 | **Lyrics** | Lines, sync, display and style; select a line for its own look |
 | **Visualizer** | Visualizer layers and all 21 styles, including polyrhythm and polymeter |
 | **Guitar Pro** | Guitar, bass and drum layers, and a button that opens the Tab Studio workspace |
+| **Time signatures** | Any signature works: Tab Studio's **Time** is a numerator (1-32) over 2, 4, 8 or 16 with quick presets, and **Change time signature here** changes it from the selected bar on (Remove undoes it). Guitar Pro and MIDI files keep theirs. Tab, drum chart, rhythm game and MIDI layers draw each bar's own beats (compound bars like 9/8 group in threes); a polyrhythm layer's *Beats per bar* takes 1-32 or *Follow the tab / MIDI*. |
 | **Text**, **End card**, **Look**, **Export** | As before; Look also has the pop-up tips switch. Text has **Your fonts**: upload TTF, OTF, WOFF or WOFF2 files (saved in this browser), see each one in a sample, **Use everywhere** (lyrics, every text, the end card) or delete it (anything using it switches back to Bebas Neue). Every font menu also has an **Add a font** button that uploads one and picks it right away |
 
 **Several export ranges.** Export → *Several ranges* exports as many parts of the edit as you like, each as its

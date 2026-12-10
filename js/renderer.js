@@ -21,6 +21,7 @@ import { drawGame, gameTheme } from './rhythmgame.js';
 import { drawTab } from './tab.js';
 import { drawDrums } from './drums.js';
 import { drawViz } from './viz.js';
+import { followBars } from './timesig.js';
 import { drawLyricDisplay } from './lyricviz.js';
 import { lineStyle } from './linestyle.js';
 import { beatsOf, gridOf } from './tempo.js';
@@ -1852,7 +1853,7 @@ export function renderFrame(ctx, W, H, project, t, env) {
       ctx.save();
       ctx.globalAlpha *= Math.max(0, l.opacity);
     }
-    if (l.type === 'viz' && env.viz) drawViz(ctx, W, H, l, env.viz(l0), t, songT, visEnd, project.beats);
+    if (l.type === 'viz' && env.viz) drawViz(ctx, W, H, l.beatsPerBar === 'follow' ? { ...l, followBars: followBars(layers, (x) => ((x.type === 'tab' ? env.tab && env.tab(x.mediaId, x.track) : x.type === 'drums' ? env.drums && env.drums(x) : env.midi && env.midi(x)) || {}).bars) } : l, env.viz(l0), t, songT, visEnd, project.beats);
     else if (l.type === 'tab' && env.tab && l.mediaId) drawTab(ctx, W, H, l, env.tab(l.mediaId, l.track), t, songT, visEnd);
     else if (l.type === 'drums' && env.drums) drawDrums(ctx, W, H, l, env.drums(l0), t, songT, visEnd, (gridOf(project, l) || {}).period);
     else if (l.type === 'midi' && env.midi && l.mediaId) drawMidi(ctx, W, H, l, env.midi(l0), t, songT);

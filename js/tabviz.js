@@ -2,6 +2,7 @@
 // All work for any string count (4- and 5-string bass, 6- and 7-string guitar).
 // `tl` is a timeline from buildTabTimeline; `tabT` is tab time in seconds.
 import { glowPass, frost } from './canvasfx.js';
+import { barPulses } from './timesig.js';
 
 export const TAB_STYLES = [
   ['tab', 'Scrolling tab', 'Classic tab lines with fret numbers'],
@@ -160,11 +161,12 @@ function drawHighway(ctx, W, H, layer, tl, tabT) {
   ctx.lineWidth = Math.max(1, unit * 0.003);
   for (const b of tl.bars) {
     if (b.time + b.duration < tabT - 0.2 || b.time > tabT + win) continue;
-    for (let q = 0; q < 4; q++) {
-      const time = b.time + (b.duration * q) / 4;
+    // each bar's own pulses (a 9/8 bar has three beats of three eighths)
+    for (const pu of barPulses(b)) {
+      const time = b.time + b.duration * pu.at;
       const y = yAt(pOf(time));
       if (y < horizon || y > strike) continue;
-      ctx.strokeStyle = q === 0 ? rgba(C.ink, 0.35) : rgba(C.grid, 0.14);
+      ctx.strokeStyle = pu.level === 0 ? rgba(C.ink, 0.35) : rgba(C.grid, pu.level === 2 ? 0.07 : 0.14);
       ctx.beginPath();
       ctx.moveTo(xAt(0, y), y);
       ctx.lineTo(xAt(1, y), y);

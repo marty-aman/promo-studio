@@ -4,6 +4,8 @@
 // the streak, multiplier, score and star power count up. Original drawing; no game art or logos are used.
 // Chart building is pure and unit tested.
 
+import { gridLines } from './timesig.js';
+
 export const INSTRUMENTS = [
   ['guitar', 'Guitar'],
   ['bass', 'Bass'],
@@ -288,13 +290,15 @@ export function drawGame(ctx, W, H, layer, chart, t, songTime, { beat = 0, drawA
     ctx.stroke();
   }
   // beat lines: from the file's bars, else every half second
+  // (a file's chart carries its bars, so 9/8 or 7/4 bars and changes mid-song show; a stem's chart uses "Beats per bar")
   const beatLen = chart.tempo ? 60 / chart.tempo : 0.5;
-  const firstBeat = Math.floor(dt / beatLen) * beatLen;
-  for (let b = firstBeat; b < dt + win * 1.05; b += beatLen) {
+  const nb = layer.beatsPerBar || 4;
+  for (const ln of gridLines(chart.bars, dt - 0.05 * win, dt + 1.05 * win, { len: beatLen * nb, num: nb, extend: true })) {
+    const b = ln.time;
     const u = uOf(b);
     if (u < -0.05 || u > 1.05) continue;
-    const bar = Math.round(b / beatLen) % 4 === 0;
-    ctx.strokeStyle = `rgba(255,255,255,${bar ? 0.32 : 0.12})`;
+    const bar = ln.level === 0;
+    ctx.strokeStyle = `rgba(255,255,255,${bar ? 0.32 : ln.level === 2 ? 0.06 : 0.12})`;
     ctx.lineWidth = Math.max(1, bw * (bar ? 0.006 : 0.003) * (1 - P(u) * 0.6));
     ctx.beginPath();
     ctx.moveTo(cx - half(u), Y(u));
