@@ -646,7 +646,7 @@ export function createPanels({ store, engine, ui }) {
               { class: 'song-files-item' },
               m.thumb ? h('img', { src: m.thumb, alt: '' }) : h('span', { class: 'song-files-noimg' }),
               h('span', { class: 'song-files-name', title: m.name }, m.note || m.name, m.duration ? h('span', { class: 'muted tiny' }, ` ${len(m.duration)}`) : null),
-              m.note === 'Music video' && ui.openSongPart ? button('Make a video', () => ui.openSongPart({ songId: s.id, picture: 'video' }), { iconName: 'scissors', variant: 'sm primary', title: 'Pick the part of the song (entire song, a section, several sections or a range): the music video is cut in sync with it' }) : null,
+              m.note === 'Music video' && ui.openSongPart ? iconLabelButton('scissors', 'Make a video', () => ui.openSongPart({ songId: s.id, picture: 'video' }), 'Make a video: pick the part of the song (entire song, a section, several sections or a range) and the music video is cut in sync with it') : null,
               button('Add', () => send(m.id, 'layer'), { iconName: 'plus', variant: 'sm primary', title: 'Add the whole video as a new layer at the playhead, on top' }),
               iconLabelButton('film', 'Add to main track', () => send(m.id, 'clip'), 'Add to the end of the main video track'),
               iconButton('layers', 'Picture-in-picture at the playhead', () => send(m.id, 'overlay'), 'ghost'),
@@ -1869,7 +1869,7 @@ export function createPanels({ store, engine, ui }) {
         h(
           'div',
           { class: 'stock-meta' },
-          h('a', { href: item.pageUrl, target: '_blank', rel: 'noopener noreferrer', class: 'tiny' }, item.author),
+          h('a', { href: item.pageUrl, target: '_blank', rel: 'noopener noreferrer', class: 'tiny', title: item.author }, item.author),
           addBtn,
         ),
         h('div', { class: 'stock-main' }, mainBtn),
