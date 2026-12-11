@@ -221,7 +221,7 @@ body.dropping::after { content: 'Drop to add to your library'; position: fixed; 
 .timeline { display: grid; grid-template-rows: 38px minmax(0, 1fr); background: var(--panel); border-top: 1px solid var(--border); min-height: 0; }
 .tl-toolbar { display: flex; align-items: center; gap: 6px; padding: 0 10px; border-bottom: 1px solid var(--border); }
 .tl-toolbar input[type='range'] { width: 140px; }
-.tl-body { display: grid; grid-template-columns: 112px minmax(0, 1fr); min-height: 0; }
+.tl-body { display: grid; grid-template-columns: 128px minmax(0, 1fr); min-height: 0; }
 .tl-heads { overflow: hidden; border-right: 1px solid var(--border); background: var(--panel); }
 .tl-head { display: flex; align-items: center; padding: 0 10px; font-size: 11.5px; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--border); border-left: 3px solid transparent; }
 .tl-head.ruler-head { height: 24px; font-variant-numeric: tabular-nums; color: var(--accent); }
@@ -2013,3 +2013,15 @@ body.touch .tl-ruler.range-pick { touch-action: none; }
 .mr-fill { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
 .mr-files { margin: 6px 0; padding-left: 18px; font-size: 12px; }
 .btn.flip svg, button.flip svg { transform: rotate(180deg); }
+
+/* reordering and renaming the layers on the timeline (timeline-heads.js) */
+.tl-grip { flex: none; align-self: stretch; display: grid; place-items: center; width: 14px; margin: 0 -2px 0 -3px; padding: 0; border: 0; background: transparent; color: var(--muted); cursor: grab; touch-action: none; }
+.tl-grip:hover, .tl-grip:focus-visible { color: var(--text); background: var(--raised); outline: none; }
+.tl-grip:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+.tl-grip-dots { width: 6px; height: 14px; background: radial-gradient(circle, currentColor 1.1px, transparent 1.4px) 0 0 / 6px 5px; }
+.tl-head.reordering { opacity: 0.45; }
+body.dragging-layer, .tl-grip:active { cursor: grabbing; }
+.tl-drop-line { position: fixed; z-index: 95; height: 0; border-top: 3px solid var(--accent); pointer-events: none; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5); }
+.tl-drop-line.same { border-top-style: dashed; opacity: 0.45; }
+.tl-name-input { flex: 1 1 0; min-width: 0; width: 100%; font: inherit; padding: 1px 3px; color: var(--text); background: var(--bg, #111); border: 1px solid var(--accent); border-radius: 4px; }
+.layer-menu button:disabled { opacity: 0.4; cursor: not-allowed; }

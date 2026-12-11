@@ -14,6 +14,7 @@ import { gameChart } from './gamechart.js';
 import { isBassTrack } from './tab.js';
 import { midiDrumTrack } from './drums.js';
 import { layerSpan } from './clipplace.js';
+import { stepLayer, renameLayer, cleanName, defaultLayerName, NAME_MAX } from './layerorder.js';
 
 /** A drum layer's track and drum map for a MIDI file: the drum track, and the map its notes fit best. */
 export function midiDrumDefaults(midi) {
@@ -193,13 +194,7 @@ export function buildLayersPanel(b, ctx, opts = {}) {
     if (type === 'midi' && !layer.mediaId) toast('Upload a MIDI file (.mid) in this layer’s settings.');
   };
 
-  const move = (id, dir) =>
-    store.update((d) => {
-      const i = d.layers.findIndex((l) => l.id === id);
-      const j = i + dir;
-      if (i < 0 || j < 0 || j >= d.layers.length) return;
-      [d.layers[i], d.layers[j]] = [d.layers[j], d.layers[i]];
-    });
+  const move = (id, dir) => store.update((d) => stepLayer(d, id, dir));
   const remove = (id) => {
     const L = findLayer(store.get(), id);
     if (L && !confirm(`Delete the layer “${L.name}”?`)) return;
@@ -369,11 +364,27 @@ export function buildLayersPanel(b, ctx, opts = {}) {
       const x = findLayer(store.get(), L.id);
       return x ? fn(x) : undefined;
     };
+    /** Rename: Enter or leaving the box saves it (one undo step); an empty name gives the layer its default name back. */
+    const nameField = () => {
+      const input = h('input', { type: 'text', maxlength: String(NAME_MAX * 2), placeholder: defaultLayerName(p.layers, L), 'data-k': 'layer-name' });
+      input.value = L.name || '';
+      input.addEventListener('change', () => {
+        const cur = findLayer(store.get(), L.id);
+        if (!cur) return;
+        if (cleanName(input.value) !== cur.name) store.update((d) => renameLayer(d, L.id, input.value));
+        input.value = (findLayer(store.get(), L.id) || cur).name;
+      });
+      b._reg((pp) => {
+        const x = findLayer(pp, L.id);
+        if (x && document.activeElement !== input) input.value = x.name || ''; // follows a rename on the timeline, undo and redo
+      });
+      return field('Layer name', input, 'Double-click its name on the timeline to rename it there. Empty goes back to the default name.');
+    };
     const common = h(
       'div',
       {},
       h('div', { class: 'insp-title' }, icon(LAYER_TYPES[L.type].icon, 16), h('span', {}, `${LAYER_TYPES[L.type].label} settings`)),
-      b.text('Layer name', get((x) => x.name), set((x, v) => (x.name = v))),
+      nameField(),
       h('div', { class: 'grid2' },
         b.select('Entrance', get((x) => (x.enter && x.enter.type) || ''), set((x, v) => (x.enter = v ? { type: v, duration: (x.enter && x.enter.duration) || 0.4 } : null)), [['', 'Quick fade (default)'], ...ENTRANCES]),
         b.select('Exit', get((x) => (x.exit && x.exit.type) || ''), set((x, v) => (x.exit = v ? { type: v, duration: (x.exit && x.exit.duration) || 0.4 } : null)), [['', 'Quick fade (default)'], ...EXITS]),

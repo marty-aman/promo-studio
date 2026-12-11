@@ -222,6 +222,33 @@ export function createPanels({ store, engine, ui }) {
       toast(`Added “${rec.name}” to the video track`);
       if (lengthMsg) toast(lengthMsg);
     },
+    /**
+     * "Add" on a video in a file list: a NEW video layer on top of the stack holding the whole file from the playhead (cut at the
+     * end of the edit only when it runs past it), with its sound as a linked audio layer, selected, one undo step. The first
+     * video of a new project sets the project's length instead of being cut (projectlength.js). Stock "Add" uses this too.
+     * `place(start, d)` -> { in, speed, start }: a playthrough lined up with the song by its sync pairs (addPlaythroughClip in app.js).
+     */
+    addVideoLayer(rec, { place = null } = {}) {
+      if (rec.kind !== 'video') return actions.addClip(rec);
+      let lengthMsg = null;
+      let made = null;
+      store.update((d) => {
+        if (isNewProject(d)) lengthMsg = applyAutoLength(d, firstClipSeconds(rec), rec.name);
+        made = clipLayer(d, rec, engine.t);
+        if (place) {
+          const w = place(made.clip.start, d);
+          made.clip.in = w.in;
+          made.clip.speed = w.speed;
+          made.clip.duration = Math.max(0.5, +Math.min(made.clip.duration, ((rec.duration || Infinity) - w.in) / w.speed).toFixed(2));
+          made.clip.start = +(made.clip.start + w.start).toFixed(3);
+        }
+        d.layers = [...(d.layers || []), made.layer];
+        if (!place) linkNewClip(d, rec, made.clip.id); // a playthrough's sound stays off (the song plays)
+      });
+      ui.select({ type: 'layer', id: made.layer.id });
+      toast(made.trimmed ? 'Added as a new layer (cut to the end of the edit)' : 'Added as a new layer');
+      if (lengthMsg) toast(lengthMsg);
+    },
     useSong(rec, { autoLength = true, lengthFrom = '' } = {}) {
       let lengthMsg = null;
       store.update((d) => {
@@ -619,7 +646,8 @@ export function createPanels({ store, engine, ui }) {
               m.thumb ? h('img', { src: m.thumb, alt: '' }) : h('span', { class: 'song-files-noimg' }),
               h('span', { class: 'song-files-name', title: m.name }, m.note || m.name, m.duration ? h('span', { class: 'muted tiny' }, ` ${len(m.duration)}`) : null),
               m.note === 'Music video' && ui.openSongPart ? button('Make a video', () => ui.openSongPart({ songId: s.id, picture: 'video' }), { iconName: 'scissors', variant: 'sm primary', title: 'Pick the part of the song (entire song, a section, several sections or a range): the music video is cut in sync with it' }) : null,
-              button('Add', () => send(m.id, 'clip'), { iconName: 'plus', variant: 'sm', title: 'Add to the end of the video track' }),
+              button('Add', () => send(m.id, 'layer'), { iconName: 'plus', variant: 'sm primary', title: 'Add the whole video as a new layer at the playhead, on top' }),
+              button('Add to main track', () => send(m.id, 'clip'), { variant: 'sm ghost', title: 'Add to the end of the main video track' }),
               iconButton('layers', 'Picture-in-picture at the playhead', () => send(m.id, 'overlay'), 'ghost'),
             ),
           ),
@@ -631,7 +659,8 @@ export function createPanels({ store, engine, ui }) {
               { class: 'song-files-item', 'data-playthrough': m.ptId },
               m.thumb ? h('img', { src: m.thumb, alt: '' }) : h('span', { class: 'song-files-noimg' }),
               h('span', { class: 'song-files-name', title: m.name }, m.label, m.pairs ? h('span', { class: 'muted tiny' }, ` ${m.pairs} sync pair${m.pairs === 1 ? '' : 's'}`) : null),
-              button('Add', () => send(m.id, 'playthrough'), { iconName: 'plus', variant: 'sm', title: 'Add to the end of the video track, lined up with the song by its sync pairs (its sound stays off)' }),
+              button('Add', () => send(m.id, 'playthrough-layer'), { iconName: 'plus', variant: 'sm primary', title: 'Add as a new layer at the playhead, lined up with the song by its sync pairs (its sound stays off)' }),
+              button('Add to main track', () => send(m.id, 'playthrough'), { variant: 'sm ghost', title: 'Add to the end of the main video track, lined up with the song by its sync pairs (its sound stays off)' }),
               iconButton('layers', 'Picture-in-picture at the playhead, lined up with the song', () => send(m.id, 'playthrough-pip'), 'ghost'),
             ),
           ]),
@@ -1623,7 +1652,8 @@ export function createPanels({ store, engine, ui }) {
     const weakBox = items.some((m) => m.kind === 'video') ? weakToggle() : null;
     for (const rec of items) {
       const acts = [];
-      if (rec.kind === 'video' || rec.kind === 'image') acts.push(button('Add to video', () => actions.addClip(rec), { iconName: 'plus', variant: 'sm' }));
+      if (rec.kind === 'video') acts.push(button('Add', () => actions.addVideoLayer(rec), { iconName: 'plus', variant: 'sm primary', title: 'Add as a new video layer at the playhead, on top' }), button('Add to main track', () => actions.addClip(rec), { variant: 'sm ghost', title: 'Add to the end of the main video track' }));
+      else if (rec.kind === 'image') acts.push(button('Add to video', () => actions.addClip(rec), { iconName: 'plus', variant: 'sm' }));
       if (rec.kind === 'audio' || rec.kind === 'video') acts.push(button('Use as song', () => actions.useSong(rec), { iconName: 'music', variant: 'sm' }));
       if (rec.kind === 'audio') acts.push(button('Add audio track', () => actions.addAudioTrack(rec), { iconName: 'plus', variant: 'sm' }));
       if (rec.kind === 'image') {
@@ -1828,15 +1858,7 @@ export function createPanels({ store, engine, ui }) {
           addBtn.disabled = mainBtn.disabled = false;
         }
       };
-      const asLayer = (rec) => {
-        const made = clipLayer(store.get(), rec, engine.t);
-        store.update((d) => {
-          d.layers = [...(d.layers || []), made.layer];
-          linkNewClip(d, rec, made.clip.id);
-        });
-        ui.select({ type: 'layer', id: made.layer.id });
-        toast(made.trimmed ? 'Added as a new layer (cut to the end of the edit)' : 'Added as a new layer');
-      };
+      const asLayer = (rec) => actions.addVideoLayer(rec); // the same Add every file list has
       const addBtn = button('Add', () => addBtnRun(), { iconName: 'plus', variant: 'sm primary', title: 'Add as a new video layer at the playhead' });
       const mainBtn = button('Add to main track', () => mainBtnRun(), { variant: 'ghost sm', title: 'Add to the end of the main video track' });
       const addBtnRun = fetchInto(addBtn, 'Add', asLayer);

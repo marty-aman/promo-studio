@@ -21,8 +21,9 @@ import { LOOK_THEMES, themeState } from './lookthemes.js';
 import { applyTheme as applyLookTheme, applySharedTheme } from './lookapply.js';
 import { keyOf, inGroup, toggleIn, spans, planMove, applyMove } from './multimove.js';
 import { videoLayers, planMoveTo, applyLayerMove } from './studioedit.js';
+import { createLayerHeads } from './timeline-heads.js';
 
-const HEAD_W = 112;
+const HEAD_W = 128;
 const EYE_MIN_PX = 56; // narrower blocks keep all their width for grabbing (E and the menu still turn them off)
 
 export function createTimeline({ root, store, engine, ui }) {
@@ -32,6 +33,7 @@ export function createTimeline({ root, store, engine, ui }) {
   const playhead = h('div', { class: 'tl-playhead' }, h('div', { class: 'tl-playhead-knob' }));
   const body = h('div', { class: 'tl-body' }, heads, scroller);
   root.append(body);
+  const layerHeads = createLayerHeads({ store, ui, heads, scroller, rerender: () => render() }); // grip and rename of the layer rows
 
   let drag = null; // active drag operation
   let preview = null; // transient visual offset for clip reordering
@@ -372,10 +374,9 @@ export function createTimeline({ root, store, engine, ui }) {
         opt.vis || opt.layer
           ? h('button', { type: 'button', class: `tl-eye${hidden ? ' off' : ''}`, title: `${what} ${name}`, 'aria-label': `${what} ${name}`, 'aria-pressed': hidden ? 'false' : 'true', onclick: toggle }, icon(opt.audio ? (hidden ? 'mute' : 'volume') : hidden ? 'eyeOff' : 'eye', 14))
           : null;
-      const label = opt.layer
-        ? h('button', { type: 'button', class: 'tl-head-name', title: `${name}: open its settings`, onclick: () => ui.select({ type: 'layer', id: opt.layer.id }) }, name)
-        : h('span', { class: 'tl-head-name' }, name);
-      heads.append(h('div', { class: `tl-head ${cls}${hidden ? ' off' : ''}${opt.layer && sel && sel.type === 'layer' && sel.id === opt.layer.id ? ' sel' : ''}`, style: { height: `${height}px` } }, eye, label));
+      const lh = opt.layer ? layerHeads.layerHead(opt.layer, name, () => ui.select({ type: 'layer', id: opt.layer.id })) : null;
+      const label = lh ? lh.label : h('span', { class: 'tl-head-name' }, name);
+      heads.append(h('div', { class: `tl-head ${cls}${hidden ? ' off' : ''}${opt.layer && sel && sel.type === 'layer' && sel.id === opt.layer.id ? ' sel' : ''}`, style: { height: `${height}px` }, dataset: opt.layer ? { layer: opt.layer.id } : {} }, lh ? lh.grip : null, eye, label));
       rows.push(row);
     };
 

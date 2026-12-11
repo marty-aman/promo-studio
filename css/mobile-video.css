@@ -98,7 +98,8 @@ body.m-sheets .tl-toolbar > .btn, body.touch .tl-toolbar > .btn { min-width: 44p
 body.m-sheets .tl-toolbar .spacer, body.m-sheets .tl-toolbar .muted.tiny { display: none; }
 body.m-sheets .tl-toolbar input[type='range'] { width: 110px; }
 body.m-sheets .m-only { display: inline-flex; }
-body.m-sheets .tl-body { grid-template-columns: 68px minmax(0, 1fr); }
+body.m-sheets .tl-body { grid-template-columns: 84px minmax(0, 1fr); }
+body.m-sheets .tl-grip { width: 18px; }
 body.m-sheets .tl-head { padding: 0 4px; gap: 2px; font-size: 10.5px; overflow: hidden; }
 body.m-sheets .tl-head svg { width: 14px; height: 14px; }
 
