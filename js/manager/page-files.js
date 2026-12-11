@@ -4,6 +4,7 @@
 import { h, button, iconButton, iconLabelButton, toast, pickFiles } from '../dom.js';
 import { driveButton } from '../gdrive.js';
 import { relinkNotice } from '../relink.js';
+import { downloadMedia } from '../tabdownload.js';
 import { media as mediaLib, ensureLoaded } from '../media.js';
 
 /** A player for a library file that may not be open yet: its address is filled in once the file is open. */
@@ -107,6 +108,7 @@ export function filesTab(ctx, song, S) {
         { class: 'row' },
         button('Add to the video', () => send(m.id, 'tab'), { iconName: 'guitar', variant: 'sm', title: 'Show the tab (and drums) on the video, in time with the song' }),
         button('Open in Tab Studio', () => st.useInEditor(m.id, 'tabstudio'), { iconName: 'type', variant: 'sm', title: 'Edit or fix the tab' }),
+        iconButton('download', `Download ${m.name}`, () => downloadMedia(m), 'ghost'),
         iconButton('trash', `Remove ${m.name} from this song`, drop, 'ghost'),
       ),
     );

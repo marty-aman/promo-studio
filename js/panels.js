@@ -117,6 +117,7 @@ import { searchFreesound, FS_LICENSES, FS_DURATIONS, FS_SORTS, FREESOUND_KEY_URL
 import { isNewProject, applyAutoLength, firstClipSeconds, songSeconds, batchItems, batchLabel } from './projectlength.js';
 import { askProjectLength } from './projectlength-ui.js';
 import { removeSoundtrack } from './songlink.js';
+import { downloadMedia } from './tabdownload.js';
 import { h, icon, button, iconButton, iconLabelButton, toast, download, pickFiles, field, section, fold, setFold, keyBox, Binder, onDateCommit } from './dom.js';
 
 const fontOptions = () => [
@@ -1663,6 +1664,7 @@ export function createPanels({ store, engine, ui }) {
         acts.push(button('Watermark', () => actions.useWatermark(rec), { iconName: 'image', variant: 'sm' }));
       }
       if (rec.kind === 'tab') acts.push(button('Show on video', () => actions.useTab(rec), { iconName: 'guitar', variant: 'sm' }));
+      if (rec.kind === 'tab' || rec.kind === 'midi') acts.push(iconButton('download', `Download ${rec.name}`, () => downloadMedia(rec), 'ghost'));
       if (rec.kind === 'midi') acts.push(button('Show on video', () => actions.useMidi(rec), { iconName: 'music', variant: 'sm' }), button('Convert drum map', () => ((drumConvertState.pick = rec.id), (drumConvertState.bytes = null), (drumConvertState.from = ''), ui.openTab('drumconvert')), { variant: 'sm ghost' }));
       grid.append(
         h(
@@ -1677,7 +1679,7 @@ export function createPanels({ store, engine, ui }) {
           ),
           h('div', { class: 'media-name', title: rec.name }, rec.name),
           rec.attribution ? h('div', { class: 'muted tiny' }, `${rec.attribution.providerLabel || PROVIDERS[rec.attribution.provider]?.label || 'Openverse'} · ${rec.attribution.author}`) : null,
-          h('div', { class: 'media-acts' }, acts, iconButton('trash', `Remove ${rec.name}`, () => confirmRemove(rec), 'ghost danger')),
+          h('div', { class: `media-acts${rec.kind === 'tab' || rec.kind === 'midi' ? ' wrap' : ''}` }, acts, iconButton('trash', `Remove ${rec.name}`, () => confirmRemove(rec), 'ghost danger')),
         ),
       );
     }

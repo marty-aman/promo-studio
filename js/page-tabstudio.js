@@ -17,6 +17,7 @@ import { savedTabSync } from './songsync.js';
 import { relinkButton } from './relink.js';
 import * as TS from './timesig.js';
 import { songTimeControl, barTimeRow } from './tabstudio-timesig.js';
+import { downloadTab } from './tabdownload.js';
 
 // Phones and tablets (and any touch screen) get the touch layout: bars wrap to the screen, a playback bar at
 // the bottom, an on-screen edit pad and a tracks sheet. A desktop window wider than this keeps the classic layout.
@@ -1595,6 +1596,27 @@ export function buildTabStudio({ store, engine, ui, panels }) {
     return h('section', { class: `ts-track${ti === S.sel.track ? ' on' : ''}` }, head, scroller);
   }
 
+  /** "Download" with .gp and .mid in a small menu (one button on the toolbar, so it stays on one line). Saves nothing to the media library. */
+  function downloadMenu() {
+    const menu = h('details', { class: 'ts-dl' });
+    const summary = h('summary', { class: 'btn sm', title: 'Download this tab as a Guitar Pro (.gp) or MIDI (.mid) file to open elsewhere or send. It is not added to your media.', 'aria-label': 'Download this tab as a file' }, icon('download', 16), h('span', {}, 'Download'));
+    const item = (label, kind, tip) => h('button', { type: 'button', class: 'btn sm ghost', title: tip, 'data-k': `ts-dl-${kind}`, onclick: () => ((menu.open = false), downloadTab(kind, S.model, { edited: !!(S.savedId || S.sourceId) })) }, icon('download', 16), h('span', {}, label));
+    menu.append(summary, h('div', { class: 'ts-dl-pop', role: 'group', 'aria-label': 'Download as' },
+      item('Download .gp', 'gp', 'Guitar Pro file with every track, tempo and time signature, for Guitar Pro or to send'),
+      item('Download .mid', 'mid', 'MIDI file with every track, tempo and time signature, for any music program')));
+    menu.addEventListener('toggle', () => {
+      const pop = menu.querySelector('.ts-dl-pop');
+      pop.style.transform = '';
+      if (!menu.open) return;
+      const r = pop.getBoundingClientRect(); // keep the menu on the screen (a phone's bar wraps, so the button can sit anywhere)
+      const dx = r.right > innerWidth - 8 ? innerWidth - 8 - r.right : r.left < 8 ? 8 - r.left : 0;
+      if (dx) pop.style.transform = `translateX(${dx}px)`;
+    });
+    menu.addEventListener('keydown', (e) => e.key === 'Escape' && menu.open && ((menu.open = false), summary.focus()));
+    menu.addEventListener('focusout', (e) => menu.open && e.relatedTarget && !menu.contains(e.relatedTarget) && (menu.open = false));
+    return menu;
+  }
+
   function render() {
     stopPlayQuiet();
     touchUI = touchMq.matches;
@@ -1623,6 +1645,7 @@ export function buildTabStudio({ store, engine, ui, panels }) {
       button('New tab', fresh, { iconName: 'plus', variant: 'ghost sm' }),
       button('Make tab from stems…', () => ((S.showTx = !S.showTx), render()), { iconName: 'wand', variant: `sm${S.showTx ? ' on' : ''}` }),
       h('span', { class: 'spacer' }),
+      S.model ? downloadMenu() : null,
       S.model && S.model.tracks.some((t) => t.kind !== 'drums') ? button('Use as MIDI notes', useAsMidi, { iconName: 'music', variant: 'sm', title: 'Save the notes as a .mid and add a MIDI notes layer to the video. The rhythm game can use the file too.' }) : null,
       S.model ? button(S.dirty ? 'Save as new .gp' : 'Saved', () => save(), { iconName: 'download', variant: `sm${S.dirty ? ' primary' : ''}`, disabled: !S.dirty }) : null,
       S.model ? button('Save & use in video', () => save({ use: true }), { iconName: 'check', variant: 'sm' }) : null,

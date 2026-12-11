@@ -296,9 +296,9 @@ function rawNoteEvents(b) {
 
 /**
  * A small SMF (format 1, one track per entry) from notes, for tests and for saving a converted chart:
- * tracks: [{ name, ch, notes: [{ tick, note, vel, len }] }], bpm. timeSigs: [{ tick, num, den }] (4/4 from the start when none).
+ * tracks: [{ name, ch, notes: [{ tick, note, vel, len }] }], bpm (tempos: [{ tick, bpm }] adds tempo changes after the first). timeSigs: [{ tick, num, den }] (4/4 from the start when none).
  */
-export function writeMidi(tracks, { ppq = 480, bpm = 120, timeSigs = null } = {}) {
+export function writeMidi(tracks, { ppq = 480, bpm = 120, timeSigs = null, tempos = null } = {}) {
   const bytes = [];
   const push = (...x) => bytes.push(...x);
   const u32 = (v) => [(v >>> 24) & 255, (v >>> 16) & 255, (v >>> 8) & 255, v & 255];
@@ -312,13 +312,20 @@ export function writeMidi(tracks, { ppq = 480, bpm = 120, timeSigs = null } = {}
   const us = Math.round(60e6 / bpm);
   const sigs = (timeSigs && timeSigs.length ? [...timeSigs].sort((a, b) => a.tick - b.tick) : []).filter((s) => s.num >= 1 && s.den >= 1);
   if (!sigs.length || sigs[0].tick > 0) sigs.unshift({ tick: 0, num: 4, den: 4 });
-  const sigBody = [];
-  let sigAt = 0;
-  for (const s of sigs) {
-    sigBody.push(...vlqBytes(s.tick - sigAt), 0xff, 0x58, 4, s.num, Math.round(Math.log2(s.den)), 24, 8);
-    sigAt = s.tick;
+  // tempo changes after the first go in their own list so they sit between the signatures by tick
+  const meta = sigs.map((s) => ({ tick: s.tick, body: [0xff, 0x58, 4, s.num, Math.round(Math.log2(s.den)), 24, 8] }));
+  for (const t of (tempos || []).filter((x) => x.tick > 0)) {
+    const u = Math.round(60e6 / t.bpm);
+    meta.push({ tick: t.tick, body: [0xff, 0x51, 3, (u >> 16) & 255, (u >> 8) & 255, u & 255] });
   }
-  chunk([0, 0xff, 0x51, 3, (us >> 16) & 255, (us >> 8) & 255, us & 255, ...sigBody, 0, 0xff, 0x2f, 0]);
+  meta.sort((a, b) => a.tick - b.tick);
+  const metaBody = [];
+  let metaAt = 0;
+  for (const m of meta) {
+    metaBody.push(...vlqBytes(m.tick - metaAt), ...m.body);
+    metaAt = m.tick;
+  }
+  chunk([0, 0xff, 0x51, 3, (us >> 16) & 255, (us >> 8) & 255, us & 255, ...metaBody, 0, 0xff, 0x2f, 0]);
   for (const tr of tracks) {
     const ev = [];
     for (const n of tr.notes) {
