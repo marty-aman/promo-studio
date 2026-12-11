@@ -1,5 +1,6 @@
-// Where the page can be resized: the Video Studio's timeline height, names column and side panels, the names column and
-// the side panels. Every area is an existing split or scroll area; each keeps its CSS size until a handle is used. The sizes
+// Where the page can be resized: the Video Studio's timeline height, names column and side panels, the Manager's page
+// list and photo folder tree, the Photo Studio's two panels, and the long lists in the Projects dialog and the other
+// dialogs. Every area is an existing split or scroll area; each keeps its CSS size until a handle is used. The sizes
 // are kept per area (and per phone / tablet / desktop layout) in localStorage (resize.js). Row heights live in the
 // project (rowresize.js).
 import { createHandle, readSizes, saveSize, clearSizes, clampSize } from './resize.js';
@@ -40,6 +41,26 @@ const areas = [
     id: () => 'ws-right', css: '--rz-ws-right', cls: 'rz-wsr', host: '.workspace', axis: 'x', sign: -1, label: 'Resize the settings panel',
     get: () => w(q('.workspace > .panel.right')), min: () => 220, max: () => Math.max(220, w(q('.workspace')) - w(q('.workspace > .rail')) - w(q('.workspace > .panel.left')) - 380),
     off: () => sheets() || body.classList.contains('pane-off-inspector') || body.classList.contains('focus-mode'),
+  },
+  {
+    id: () => 'mgr-nav', css: '--rz-mgr-nav', cls: 'rz-mnav', host: '.manager', axis: 'x', sign: 1, label: 'Resize the page list',
+    get: () => w(q('.manager > .mgr-side')), min: () => 150, max: () => Math.max(150, Math.min(460, w(q('.manager')) - 420)),
+    off: () => sheets() || innerWidth <= 1100 || body.classList.contains('pane-off-nav'),
+  },
+  {
+    id: () => 'mgr-ftree', css: '--rz-ftree', cls: 'rz-ftree', host: '.mgr-photos-layout', axis: 'x', sign: 1, label: 'Resize the photo folder list',
+    get: () => w(q('.mgr-ftree')), min: () => 150, max: () => Math.max(150, Math.min(460, w(q('.mgr-photos-layout')) - 360)),
+    off: () => sheets() || innerWidth <= 1100,
+  },
+  {
+    id: () => 'ph-left', css: '--rz-ph-left', cls: 'rz-phl', host: '.photo', axis: 'x', sign: 1, label: 'Resize the Photo Studio add panel',
+    get: () => w(q('.photo > .ph-left')), min: () => 200, max: () => Math.max(200, w(q('.photo')) - w(q('.photo > .ph-right')) - 380),
+    off: () => sheets() || innerWidth <= 1100 || body.classList.contains('pane-off-left') || body.classList.contains('focus-mode'),
+  },
+  {
+    id: () => 'ph-right', css: '--rz-ph-right', cls: 'rz-phr', host: '.photo', axis: 'x', sign: -1, label: 'Resize the Photo Studio layer panel',
+    get: () => w(q('.photo > .ph-right')), min: () => 220, max: () => Math.max(220, w(q('.photo')) - w(q('.photo > .ph-left')) - 380),
+    off: () => sheets() || innerWidth <= 1100 || body.classList.contains('pane-off-right') || body.classList.contains('focus-mode'),
   },
 ];
 
@@ -103,6 +124,41 @@ function ensure() {
       if (!host.querySelector(`:scope > .rz-handle[data-rz="${a.css}"]`)) makeHandle(a, host);
     }
   }
+  wrapLists();
+}
+
+// the long lists of the Projects dialog and the other dialogs: the height of the scrolling list
+const LISTS = ['.projects-list', '.deleted-list', '.backups-list', '.lib-list', '.storage-list', '.relink-list', '.swap-list'];
+function wrapLists() {
+  for (const sel of LISTS) {
+    for (const list of document.querySelectorAll(sel)) {
+      if (list.parentNode && list.parentNode.classList && list.parentNode.classList.contains('rz-listwrap')) continue;
+      if (!list.parentNode) continue;
+      const key = `list${sel.replace(/[^a-z-]/g, '')}`; // e.g. list-projects-list
+      const wrap = document.createElement('div');
+      wrap.className = 'rz-listwrap';
+      list.replaceWith(wrap);
+      wrap.append(list);
+      const max = () => Math.max(120, innerHeight - 160);
+      const paintList = () => {
+        const px = sizes[key];
+        const l = wrap.querySelector(sel); // the app may swap the list for a new one
+        if (!l) return;
+        l.style.maxHeight = px == null ? '' : `${px}px`;
+        l.classList.toggle('rz-sized', px != null);
+      };
+      paintList();
+      wrap.append(createHandle({
+        id: key, axis: 'y', label: 'Resize this list', className: 'rz-list',
+        get: () => ht(wrap.querySelector(sel)), min: 80, max,
+        set: (px) => { sizes = { ...sizes, [key]: px }; paintList(); },
+        commit: (px) => {
+          if (px == null) { sizes = { ...sizes }; delete sizes[key]; saveSize(key, null); } else saveSize(key, px);
+          paintList();
+        },
+      }));
+    }
+  }
 }
 
 /** Forget every saved size, including the open project's row heights (one undo step). */
@@ -110,6 +166,10 @@ export function resetLayout() {
   sizes = {};
   clearSizes();
   for (const a of areas) paint(a);
+  for (const el of document.querySelectorAll('.rz-listwrap > .rz-list')) {
+    const list = el.previousElementSibling;
+    if (list) { list.style.maxHeight = ''; list.classList.remove('rz-sized'); }
+  }
   if (store && store.get().rowH) store.update((d) => clearRowHeights(d), 'rz-reset');
   window.dispatchEvent(new Event('resize'));
   paintAll();

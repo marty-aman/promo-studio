@@ -33,6 +33,27 @@ body:not(.m-sheets):not(.pane-off-inspector):not(.focus-mode).rz-wsr .workspace 
 .workspace > .rz-handle[data-rz='--rz-ws-left'] { left: calc(var(--ws-rail) + var(--ws-left) - 6px); }
 .workspace > .rz-handle[data-rz='--rz-ws-right'] { left: auto; right: calc(var(--ws-right) - 6px); }
 
+/* ---- Manager: the page list and the photo folder list */
+.manager { position: relative; }
+.manager > .rz-handle[data-rz='--rz-mgr-nav'] { left: calc(var(--mgr-nav) - 6px); z-index: 12; }
+body:not(.m-sheets):not(.pane-off-nav).rz-mnav .manager { --mgr-nav: var(--rz-mgr-nav); }
+.mgr-photos-layout { position: relative; }
+.mgr-photos-layout > .rz-handle[data-rz='--rz-ftree'] { left: calc(var(--rz-ftree, 230px) + 1px); }
+@media (min-width: 1101px) {
+  body:not(.m-sheets).rz-ftree .mgr-photos-layout { grid-template-columns: var(--rz-ftree) minmax(0, 1fr); }
+  /* ---- Photo Studio panels */
+  body:not(.m-sheets):not(.pane-off-left):not(.focus-mode).rz-phl .photo { --ph-left-w: var(--rz-ph-left); }
+  body:not(.m-sheets):not(.pane-off-right):not(.focus-mode).rz-phr .photo { --ph-right-w: var(--rz-ph-right); }
+}
+.photo { position: relative; }
+.photo > .rz-handle[data-rz='--rz-ph-left'] { left: calc(var(--ph-left-w) - 6px); }
+.photo > .rz-handle[data-rz='--rz-ph-right'] { left: auto; right: calc(var(--ph-right-w) - 6px); }
+
+/* ---- the height of a long list in a dialog (a wrapper that adds nothing to the layout) */
+.rz-listwrap { position: relative; min-width: 0; }
+.rz-listwrap > .rz-handle.rz-list { bottom: -6px; top: auto; z-index: 3; }
+.rz-sized { overflow-y: auto; }
+
 /* ---- the bottom edge of a timeline row, on its head */
 .tl-head { position: relative; }
 .tl-heads > .rz-rowh { position: relative; left: auto; right: auto; height: 12px; margin: -6px 0; z-index: 6; }

@@ -252,10 +252,85 @@ async function run(width, height, label, pointer) {
   }
 }
 
+// the Manager's page list and photo folder list, the Photo Studio's two panels, and a dialog list (desktop widths)
+async function runOther() {
+  console.log('\n== manager, photo studio and dialog lists 1440x900 (mouse)');
+  const b = await launchFirefox({ width: 1440, height: 900 });
+  const q = (e) => b.eval(e);
+  const rect = (sel) => q(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
+  const wid = async (sel) => Math.round((await rect(sel)).w);
+  const drag = async (x0, y0, x1, y1) => {
+    await b.call('input.performActions', { context: b.context, actions: [{ type: 'pointer', id: 'p', parameters: { pointerType: 'mouse' }, actions: [
+      { type: 'pointerMove', x: Math.round(x0), y: Math.round(y0) }, { type: 'pointerDown', button: 0 }, { type: 'pointerMove', x: Math.round((x0 + x1) / 2), y: Math.round(y1), duration: 60 }, { type: 'pointerMove', x: Math.round(x1), y: Math.round(y1), duration: 60 }, { type: 'pointerUp', button: 0 }] }] });
+    await wait(300);
+  };
+  const ready = async (hash, n) => {
+    await b.navigate(`${BASE}/?o=${n}${hash}`);
+    for (let i = 0; i < 100 && !(await q(`document.body.classList.contains('ready')`).catch(() => false)); i++) await wait(300);
+    await wait(500);
+  };
+  try {
+    await b.navigate(`${BASE}/#studio`);
+    await q(`localStorage.clear()`);
+    // Manager page list
+    await ready('', 1);
+    const n0 = await wid('.manager > .mgr-side');
+    let r = await rect('.rz-handle[data-rz="--rz-mgr-nav"]');
+    ok(!!r && r.w >= 12, 'the Manager page list has a handle');
+    await drag(r.x + r.w / 2, 300, r.x + r.w / 2 + 60, 300);
+    const n1 = await wid('.manager > .mgr-side');
+    ok(n1 > n0 + 40, `the Manager page list is wider (${n0} -> ${n1})`);
+    await ready('', 2);
+    ok((await wid('.manager > .mgr-side')) === n1, 'and stays so after a reload');
+    r = await rect('.rz-handle[data-rz="--rz-mgr-nav"]');
+    await b.call('input.performActions', { context: b.context, actions: [{ type: 'pointer', id: 'p', parameters: { pointerType: 'mouse' }, actions: [{ type: 'pointerMove', x: Math.round(r.x + r.w / 2), y: 300 }, { type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 }, { type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 }] }] });
+    await wait(300);
+    ok((await wid('.manager > .mgr-side')) === n0, 'double-click puts the page list back');
+    // Photo Studio
+    await ready('#photo', 3);
+    const l0 = await wid('.photo > .ph-left');
+    const rr0 = await wid('.photo > .ph-right');
+    r = await rect('.rz-handle[data-rz="--rz-ph-left"]');
+    await drag(r.x + r.w / 2, 400, r.x + r.w / 2 + 50, 400);
+    const l1 = await wid('.photo > .ph-left');
+    r = await rect('.rz-handle[data-rz="--rz-ph-right"]');
+    await drag(r.x + r.w / 2, 400, r.x + r.w / 2 - 50, 400);
+    const rr1 = await wid('.photo > .ph-right');
+    ok(l1 > l0 + 40 && rr1 > rr0 + 40, `Photo Studio panels resize (${l0} -> ${l1}, ${rr0} -> ${rr1})`);
+    await ready('#photo', 4);
+    ok((await wid('.photo > .ph-left')) === l1 && (await wid('.photo > .ph-right')) === rr1, 'and keep their sizes after a reload');
+    await q(`import('/js/resize-areas.js').then((m) => m.resetLayout())`);
+    await wait(300);
+    ok((await wid('.photo > .ph-left')) === l0 && (await wid('.photo > .ph-right')) === rr0, 'Reset layout puts them back');
+    // a long list in a dialog: the Projects list
+    await ready('#studio', 5);
+    await q(`document.querySelector('.topbar [title*="Projects"], .topbar button:nth-last-child(3)') && 0`);
+    const has = await q(`(() => { const btn = [...document.querySelectorAll('button')].find((x) => /^\s*Projects\s*$/.test(x.textContent)); if (!btn) return false; btn.click(); return true; })()`);
+    await wait(600);
+    r = await rect('.rz-listwrap > .rz-handle.rz-list');
+    ok(has && !!r && r.h >= 12, 'the Projects dialog list has a resize handle');
+    if (r) {
+      await q(`(() => { const l = document.querySelector('.projects-list'); for (let i = 0; i < 5; i++) { const li = document.createElement('li'); li.style.height = '40px'; l.append(li); } return 1; })()`); // enough rows to need a limit
+      await wait(200);
+      r = await rect('.rz-listwrap > .rz-handle.rz-list');
+      const before = (await rect('.projects-list')).h;
+      ok(!(await q(`document.querySelector('.projects-list').classList.contains('rz-sized')`)), 'the list keeps its natural height until resized');
+      await drag(r.x + r.w / 2, r.y + 6, r.x + r.w / 2, r.y + 6 - 100);
+      const after = (await rect('.projects-list')).h;
+      ok(after < before - 60, `the list is shorter when dragged up (${Math.round(before)} -> ${Math.round(after)})`);
+    }
+  } catch (e) {
+    ok(false, `exception: ${e.message}`);
+  } finally {
+    b.close();
+  }
+}
+
 try {
   await wait(800);
   await run(1440, 900, 'desktop', 'mouse');
   await run(390, 844, 'phone', 'touch');
+  await runOther();
 } finally {
   if (server) server.kill();
 }
