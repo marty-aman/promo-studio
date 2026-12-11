@@ -45,6 +45,7 @@ import { bgRemoveSection } from './panel-bgremove.js';
 import { studioAutoSync } from './ai/panel-lyricsync.js';
 import { reframeSection } from './panel-reframe.js';
 import { qualityBadges, weakToggle, qualitySection } from './panel-quality.js';
+import { hookSection } from './panel-hook.js';
 import { findMomentBox } from './ai/panel-search.js';
 import { buildSuggestPanel, hasNewSuggestions } from './panel-suggest.js';
 import { captionPicker } from './panel-captions.js';
@@ -2888,6 +2889,7 @@ export function createPanels({ store, engine, ui }) {
         tempoControl(b, { store, engine, ui }, lookTempoTarget(), { title: 'Flash tempo', note: 'The flash follows the project tempo unless you set its own here. Beat text animations follow the project tempo (Audio tab).' }),
         h('p', { class: 'muted tiny' }, 'Color filters, zoom and speed are per clip: select a clip on the timeline.'),
       ),
+      hookSection(b, { store, engine }),
       section(
         'Logo watermark',
         field('Image', wmSel, images.length ? 'A transparent PNG of your band logo works best.' : 'Upload your logo in the Video tab (My clips).'),

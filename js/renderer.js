@@ -32,6 +32,7 @@ import { flashLevel, wipeRect, trackState, graphemes, echoPass, sidePlacement, e
 import { drawBackdrop } from './backgrounds.js';
 import { blurred } from './canvasfx.js';
 import { animate } from './keyframes.js';
+import { hookFx, hookSource, drawHooked } from './openinghook.js';
 import { exitTransform, enterTransform, exitProgress, enterProgress, combine, isStill, STILL, scatterPiece, ashLetter } from './exits.js';
 
 // what the frame being rendered needs deep inside drawClip (set at the start of renderFrame)
@@ -1793,7 +1794,7 @@ function clipExitFx(clip, remaining, W, H, base = {}) {
  * Render the frame at timeline time t.
  * env: { sourceFor(clip), image(mediaId), tab(mediaId, track), drums(layer), viz(layer), preview: bool }
  */
-export function renderFrame(ctx, W, H, project, t, env) {
+function renderFrameBase(ctx, W, H, project, t, env) {
   FRAME.env = env;
   FRAME.t = t;
   FRAME.beat = beatEnvelope(project.beats && project.beats.beats, timelineToSong(t, project.song));
@@ -1897,4 +1898,17 @@ export function renderFrame(ctx, W, H, project, t, env) {
     ctx.restore();
   }
   ctx.restore();
+}
+
+/**
+ * Render the frame at timeline time t. A project with an opening hook (project.hook, openinghook.js) draws the finished
+ * frame through the hook's move for its first seconds; without one, or after them, this is exactly renderFrameBase.
+ * env.hookFrom: where the hook starts (0, or the start of the exported range); env.noHook: preview with reduced motion.
+ */
+export function renderFrame(ctx, W, H, project, t, env) {
+  const fx = project.hook && !(env && env.noHook) ? hookFx(project.hook, t - ((env && env.hookFrom) || 0)) : null;
+  if (!fx) return renderFrameBase(ctx, W, H, project, t, env);
+  const [src, g] = hookSource(W, H);
+  renderFrameBase(g, W, H, project, t, env);
+  drawHooked(ctx, src, W, H, fx, project.background);
 }

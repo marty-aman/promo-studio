@@ -1,5 +1,6 @@
 // Project state, undo/redo history and browser persistence (localStorage + IndexedDB).
 import { uid, releaseISO } from './core.js';
+import { cleanHook } from './openinghook.js';
 import { cleanRange } from './exportrange.js';
 import { cleanRangeSet } from './multirange.js';
 import { cleanLyricFx } from './lyricfx.js';
@@ -294,6 +295,7 @@ export function normalizeProject(p) {
     layers,
     exportRange: cleanRange(p),
     ...(p.rangeExport ? { rangeExport: cleanRangeSet(p.rangeExport) } : {}), // several export ranges (multirange.js); old saves have none
+    ...(cleanHook(p.hook) ? { hook: cleanHook(p.hook) } : {}), // opening hook (openinghook.js); none unless picked, so old saves are unchanged
     layerVis: p.layerVis || {},
     lookColors: p.lookColors && typeof p.lookColors === 'object' ? p.lookColors : {},
     lyricStyle: anims.lyricStyle,

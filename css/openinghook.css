@@ -1,0 +1,4 @@
+/* Opening hook: the Style tab section and the span on the timeline ruler. */
+.hook-body[hidden], .hook-body [hidden] { display: none !important; }
+.hook-body { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.tl-hook { position: absolute; top: 0; height: 5px; box-sizing: border-box; background: color-mix(in srgb, #ffb347 35%, transparent); border-bottom: 1px solid #ffb347; z-index: 1; pointer-events: none; }
