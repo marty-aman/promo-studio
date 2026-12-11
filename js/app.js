@@ -2443,7 +2443,7 @@ function sendToEdit(rec, how) {
       const pt = songSync.videoPoint(rec);
       if (pt != null) clip.in = inForSyncPoint(pt, clip.start, songOffsetAt(clip.start, d.song), rec.duration, clip.duration);
       L.clips.push(clip);
-      if (pt == null) linkNewClip(d, rec, clip.id); // its sound as its own audio layer (linkedaudio.js)
+      linkNewClip(d, rec, clip.id); // its sound as its own audio layer, also for the song's music video (muted on its row if wanted)
       selectId = L.id;
     } else if (how === 'drums') {
       const L = { ...makeLayer(d, 'drums'), source: 'audio', mediaId: rec.id, offset: 0, name: `Drums: ${rec.name.replace(/\.[a-z0-9]+$/i, '')}` };

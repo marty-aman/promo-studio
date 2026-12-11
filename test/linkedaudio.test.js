@@ -290,3 +290,18 @@ test('linkAllClips: every video clip with sound and no block gets one; silent, l
   assert.equal(d.audioTracks.find((a) => a.mediaId === 'v2').volume, 0.6);
   assert.equal(linkAllClips(d, recOf), 0, 'a second run adds nothing');
 });
+
+test('a newly added video: clip silent at volume 0, its sound layer at 100%, and muting the layer row silences the export', () => {
+  const d = newProject();
+  d.clips = [clip('c1', { mediaId: 'v9', in: 0, duration: 4, volume: 0 })];
+  d.song = { mediaId: 'song', offset: 0, volume: 1, fadeIn: 0, fadeOut: 0 }; // also next to a song
+  const a = linkClipAudio(d, 'c1', mk);
+  assert.equal(a.volume, 1, 'the sound layer is at 100%');
+  assert.equal(d.clips[0].volume, 0, 'the video itself carries no sound');
+  const heard = () => audioPlan(d, 0, 4).items.filter((i) => i.mediaId === 'v9');
+  assert.equal(heard().length, 1);
+  assert.ok(heard()[0].points.some((pt) => pt.v === 1 || pt.g === 1 || Object.values(pt).includes(1)), 'full volume reaches the export');
+  d.layerVis = { 'linked:main': false }; // the row's mute button
+  assert.equal(heard().length, 0, 'muted: nothing of it in the export');
+  assert.equal(isSynced(d, a), true, 'locked to its clip by default');
+});

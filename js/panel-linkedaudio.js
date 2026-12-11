@@ -142,7 +142,7 @@ export function desyncButton(store, ids) {
   const a = ids.blockId ? p.audioTracks.find((x) => x.id === ids.blockId) : blockOf(p, findClip(p, ids.clipId).clip);
   if (!a || !a.linkId || !findLinkedClip(p, a.linkId)) return null;
   return button(a.desync ? 'Re-sync audio' : 'Desync audio', () => toggleDesync(store, ids), {
-    iconName: a.desync ? 'link' : 'unlink',
+    iconName: a.desync ? 'lock' : 'unlock',
     variant: 'sm',
     title: a.desync ? 'Snap the sound back to the video’s start, trim and speed' : 'Let the sound move and trim on its own (a J or L cut, or to line it up by hand)',
   });
