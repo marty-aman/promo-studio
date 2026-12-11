@@ -13,6 +13,7 @@ import { matteFor, preparePerson, onMatteChange } from './bgremove.js';
 import { fastSupport, fastExport } from './fastexport.js';
 import { holdForExport, desktop } from './desktop.js';
 import { audioPlan } from './exportplan.js';
+import { hookOrigin } from './openinghook.js';
 
 export class Engine {
   constructor(store, canvas) {
@@ -30,6 +31,7 @@ export class Engine {
     this.audioCtx = null;
     this.master = null;
     this.exportCanvas = null;
+    this.exportFrom = null; // where the exported part starts while an export runs (opening hook origin)
     this.onEnded = null;
     this.previewScale = 0.5;
     this.stalled = false;
@@ -483,6 +485,8 @@ export class Engine {
   env(preview) {
     return {
       preview,
+      hookFrom: hookOrigin(this.project, this.exportFrom != null ? this.exportFrom : this.region ? this.region.from : 0),
+      noHook: preview && !!(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches), // the preview only; exports always play the hook
       sourceFor: (clip) => {
         if (clip.kind === 'image') return media.get(clip.mediaId)?.el || null;
         const e = clipElement(clip);
@@ -649,6 +653,7 @@ async function runFast(engine, { format = 'mp4', fps = 30, bitrate = 10_000_000,
   const from = Math.max(0, +start || 0);
   const to = end != null && end > from ? Math.min(end, dur) : dur;
   const back = engine.t;
+  engine.exportFrom = from;
   let cancelled = false;
   exportVideo.cancel = () => (cancelled = true);
   // the edit as it is now: switching workspace or loading another song while it works changes nothing in it
@@ -666,6 +671,7 @@ async function runFast(engine, { format = 'mp4', fps = 30, bitrate = 10_000_000,
   } finally {
     unlock();
     engine.frozen = null;
+    engine.exportFrom = null;
     engine.exporting = false;
     engine.exportFast = false;
     engine.t = back;
@@ -707,6 +713,7 @@ function recordVideo(engine, { format = 'mp4', fps = 30, bitrate = 10_000_000, m
 
     const cleanup = () => {
       engine.exportCanvas = null;
+      engine.exportFrom = null;
       engine.exporting = false;
       engine.onEnded = null;
       engine._emit();
@@ -731,6 +738,7 @@ function recordVideo(engine, { format = 'mp4', fps = 30, bitrate = 10_000_000, m
 
     const from = Math.max(0, +start || 0);
     const to = end != null && end > from ? Math.min(end, engine.project.duration) : engine.project.duration;
+    engine.exportFrom = from;
     let stopping = false;
     const stopAt = () => {
       if (stopping) return;

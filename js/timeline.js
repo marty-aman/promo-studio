@@ -14,6 +14,7 @@ import { rangeBands, rangeDown, rangeMove, rangeUp } from './timeline-ranges.js'
 import { allKeys, moveKey, removeKey, EASES, KEY_EPS, snapToBeat, propInfo } from './keyframes.js';
 import { markTimed } from './manager/lyrictiming.js';
 import { qualityMarks } from './panel-quality.js';
+import { hookBands } from './panel-hook.js';
 import { pinchZoom, pinchScroll, edgeZone } from './mobilelogic.js';
 import { ZOOM_MAX, TAIL_SEC, MAX_LENGTH, zoomMin, fitZoom, rulerSteps, rulerLabel, showBeats, LABEL_MIN_PX, THUMB_MIN_PX, WAVE_MAX_PX } from './tlzoom.js';
 import { looksById } from './lookcolors.js';
@@ -410,6 +411,7 @@ export function createTimeline({ root, store, engine, ui }) {
     if (p.exportRange && p.exportRange.start != null) ruler.append(h('div', { class: 'tl-range-mark in', style: { left: `${rg.start * s}px` }, dataset: { op: 'range-in' }, title: 'Export starts here. Drag to move it', role: 'img', 'aria-label': `Export start ${formatTime(rg.start)}` }, h('span', {}, 'In')));
     if (p.exportRange && p.exportRange.end != null) ruler.append(h('div', { class: 'tl-range-mark out', style: { left: `${rg.end * s}px` }, dataset: { op: 'range-out' }, title: 'Export ends here. Drag to move it', role: 'img', 'aria-label': `Export end ${formatTime(rg.end)}` }, h('span', {}, 'Out')));
     ruler.append(...rangeBands(p, s, ui)); // the several export ranges (multirange.js)
+    ruler.append(...hookBands(p, s)); // the opening hook's span (openinghook.js), none unless one is picked
     ruler.classList.toggle('range-pick', !!ui.rangePick);
     content.append(ruler);
     if (rg.start > 0) content.append(h('div', { class: 'tl-range-dim', style: { left: '0px', width: `${rg.start * s}px` } }));
