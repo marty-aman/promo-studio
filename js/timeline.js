@@ -23,6 +23,8 @@ import { applyTheme as applyLookTheme, applySharedTheme } from './lookapply.js';
 import { keyOf, inGroup, toggleIn, spans, planMove, applyMove } from './multimove.js';
 import { videoLayers, planMoveTo, applyLayerMove } from './studioedit.js';
 import { createLayerHeads } from './timeline-heads.js';
+import { rowHeight, ROW_THIN } from './rowheights.js';
+import { rowHandle, initRowResize } from './rowresize.js';
 
 const HEAD_W = 128;
 const EYE_MIN_PX = 56; // narrower blocks keep all their width for grabbing (E and the menu still turn them off)
@@ -35,6 +37,8 @@ export function createTimeline({ root, store, engine, ui }) {
   const body = h('div', { class: 'tl-body' }, heads, scroller);
   root.append(body);
   const layerHeads = createLayerHeads({ store, ui, heads, scroller, rerender: () => render() }); // grip and rename of the layer rows
+  initRowResize({ heads, content, store }); // the drag handle on each row's bottom edge (rowresize.js)
+  let rowDelta = 0; // px the row being drawn is taller (+) or shorter (-) than usual: its waveforms follow
 
   let drag = null; // active drag operation
   let preview = null; // transient visual offset for clip reordering
@@ -181,6 +185,7 @@ export function createTimeline({ root, store, engine, ui }) {
     detailRedraw = requestAnimationFrame(() => render());
   };
   function waveformCanvas(rec, fromSec, toSec, width, height, color, left = 0) {
+    height = Math.max(4, height + rowDelta);
     const cssW = Math.max(1, Math.round(width));
     const span = toSec - fromSec;
     const want = rec && rec.peaks && span > 0 ? levelFor(cssW / span) : 0;
@@ -353,9 +358,15 @@ export function createTimeline({ root, store, engine, ui }) {
     linkedClips = linked.clips;
     linkedRows = linked.rows;
     const addRow = (name, cls, height, fill, opt = {}) => {
+      const rkey = opt.layer ? opt.layer.id : opt.vis && opt.vis !== 'text' ? opt.vis : null; // the text row's height follows its lanes
+      const base = height;
+      height = rowHeight(p, rkey, base);
+      rowDelta = height - base;
+      const thin = rkey && height <= ROW_THIN ? ' rz-thin' : '';
       const hidden = opt.layer ? opt.layer.visible === false : opt.vis ? !isVisible(p, opt.vis) : false;
-      const row = h('div', { class: `tl-track ${cls}${hidden ? ' hidden-row' : ''}`, style: { height: `${height}px` }, dataset: { track: cls, ...(opt.layer ? { layer: opt.layer.id } : {}), ...(opt.where ? { where: opt.where } : {}) } });
+      const row = h('div', { class: `tl-track ${cls}${hidden ? ' hidden-row' : ''}${thin}`, style: { height: `${height}px` }, dataset: { track: cls, ...(rkey ? { rowkey: rkey } : {}), ...(opt.layer ? { layer: opt.layer.id } : {}), ...(opt.where ? { where: opt.where } : {}) } });
       fill(row);
+      rowDelta = 0;
       content.append(row);
       const toggle = (e) => {
         e.stopPropagation();
@@ -377,7 +388,8 @@ export function createTimeline({ root, store, engine, ui }) {
           : null;
       const lh = opt.layer ? layerHeads.layerHead(opt.layer, name, () => ui.select({ type: 'layer', id: opt.layer.id })) : null;
       const label = lh ? lh.label : h('span', { class: 'tl-head-name' }, name);
-      heads.append(h('div', { class: `tl-head ${cls}${hidden ? ' off' : ''}${opt.layer && sel && sel.type === 'layer' && sel.id === opt.layer.id ? ' sel' : ''}`, style: { height: `${height}px` }, dataset: opt.layer ? { layer: opt.layer.id } : {} }, lh ? lh.grip : null, eye, label));
+      heads.append(h('div', { class: `tl-head ${cls}${hidden ? ' off' : ''}${opt.layer && sel && sel.type === 'layer' && sel.id === opt.layer.id ? ' sel' : ''}${thin}`, style: { height: `${height}px` }, dataset: { ...(opt.layer ? { layer: opt.layer.id } : {}), ...(rkey ? { rowkey: rkey } : {}) } }, lh ? lh.grip : null, eye, label));
+      if (rkey) heads.append(rowHandle(rkey, name, base, height)); // after its head, not in it: a head clips what hangs over its edge
       rows.push(row);
     };
 

@@ -6,6 +6,7 @@ import { h, icon, iconButton, button, toast } from './dom.js';
 import { PANES, FOCUS_WORKSPACES, normalizeLayout, setPane, setFocus, resetLayout, isShown, isDefaultLayout } from './panes.js';
 import { loadSettings, saveSettings } from './state.js';
 import { escLayer } from './closeable.js';
+import { resetLayout as resetSizes, isResized } from './resize-areas.js';
 
 let layout = normalizeLayout(loadSettings().panes);
 let getMode = () => 'studio';
@@ -111,6 +112,7 @@ function renderMenu() {
     FOCUS_WORKSPACES.includes(ws) ? item('Focus mode', layout[ws].focus, () => panes.focus(), 'Hide every side pane so the preview fills the screen', 'F') : null,
     h('div', { class: 'panes-sep', role: 'separator' }),
     h('button', { type: 'button', role: 'menuitem', class: 'panes-item', disabled: isDefaultLayout(layout, ws), onclick: () => panes.reset() }, h('span', { class: 'panes-check' }), h('span', {}, 'Restore the default layout')),
+    h('button', { type: 'button', role: 'menuitem', class: 'panes-item rz-reset', disabled: !isResized(), title: 'Put every dragged size (panels, timeline, layer rows, lists) back to its default', onclick: () => (resetSizes(), setMenu(false), toast('Layout sizes reset.')) }, h('span', { class: 'panes-check' }), h('span', {}, 'Reset layout sizes')),
   );
   menuKeys();
 }

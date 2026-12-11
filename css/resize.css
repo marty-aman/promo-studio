@@ -1,0 +1,44 @@
+/* Drag handles for resizable parts of the page (js/resize.js, js/resize-areas.js, js/rowresize.js).
+   A handle is a thin line with a 12px grab area. Nothing below changes the page until a size has been saved:
+   every size rule is switched on by a body class (rz-*) that only exists after a handle was used. */
+
+.rz-handle { position: absolute; z-index: 8; display: block; touch-action: none; user-select: none; -webkit-user-select: none; outline: none; background: transparent; }
+.rz-handle[hidden] { display: none; }
+.rz-handle::after { content: ''; position: absolute; border-radius: 2px; background: transparent; transition: background 0.12s; pointer-events: none; }
+.rz-handle.rz-x { top: 0; bottom: 0; width: 12px; margin-left: 0; cursor: col-resize; }
+.rz-handle.rz-x::after { top: 0; bottom: 0; left: 4px; width: 3px; }
+.rz-handle.rz-y { left: 0; right: 0; height: 12px; cursor: row-resize; }
+.rz-handle.rz-y::after { left: 0; right: 0; top: 4px; height: 3px; }
+.rz-handle:hover::after, .rz-handle.rz-active::after { background: var(--accent); opacity: 0.85; }
+.rz-handle:focus-visible::after { background: var(--accent); }
+.rz-handle:focus-visible { box-shadow: 0 0 0 2px var(--accent); border-radius: 2px; }
+body.rz-dragging { user-select: none; -webkit-user-select: none; }
+body.rz-dragging-x, body.rz-dragging-x * { cursor: col-resize !important; }
+body.rz-dragging-y, body.rz-dragging-y * { cursor: row-resize !important; }
+
+/* ---- Video Studio: timeline height (the handle is the timeline's top edge) */
+.timeline { position: relative; }
+.timeline > .rz-handle[data-rz='--tl-h'] { top: -6px; z-index: 9; }
+body:not(.m-sheets):not(.mode-manager).rz-tl #app { grid-template-rows: 52px minmax(0, 1fr) var(--tl-h); }
+
+/* ---- the layer names column */
+.tl-body { position: relative; }
+.tl-body > .rz-handle[data-rz='--tl-head-w'] { left: calc(var(--tl-head-w, 128px) - 6px); z-index: 7; }
+body.m-sheets .tl-body > .rz-handle[data-rz='--tl-head-w'] { left: calc(var(--tl-head-w, 84px) - 6px); }
+
+/* ---- Video Studio: tool panel and settings panel (the variables are set on the grid, not on <body>, because the
+   pane-off rules own them while a panel is hidden) */
+body:not(.m-sheets):not(.pane-off-tools):not(.focus-mode).rz-wsl .workspace { --ws-left: var(--rz-ws-left); }
+body:not(.m-sheets):not(.pane-off-inspector):not(.focus-mode).rz-wsr .workspace { --ws-right: var(--rz-ws-right); }
+.workspace > .rz-handle[data-rz='--rz-ws-left'] { left: calc(var(--ws-rail) + var(--ws-left) - 6px); }
+.workspace > .rz-handle[data-rz='--rz-ws-right'] { left: auto; right: calc(var(--ws-right) - 6px); }
+
+/* ---- the bottom edge of a timeline row, on its head */
+.tl-head { position: relative; }
+.tl-heads > .rz-rowh { position: relative; left: auto; right: auto; height: 12px; margin: -6px 0; z-index: 6; }
+/* a collapsed row is a thin line: only its eye stays, the name and the blocks' text are hidden */
+.tl-head.rz-thin > :not(.rz-rowh):not(.tl-eye) { display: none; }
+.tl-head.rz-thin { padding: 0 4px; overflow: visible; }
+.tl-track.rz-thin .tl-block { top: 1px; bottom: 1px; padding: 0; min-height: 0; }
+.tl-track.rz-thin .tl-block > * { display: none; }
+.tl-track.rz-thin .tl-empty { display: none; }
