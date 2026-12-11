@@ -95,6 +95,7 @@ export function newProject() {
     background: '#000000',
     clips: [],
     song: null, // { mediaId, offset, volume, fadeIn, fadeOut }
+    linkAudioSong: true, // a new video's sound gets its own audio layer even with a song (linkedaudio.js); old saves have none = off
     audioTracks: [],
     lyrics: [],
     lyricStyle: defaultLyricStyle(),
@@ -289,7 +290,7 @@ export function normalizeProject(p) {
   // animation ids this app does not know (a project saved by a newer one) open as a fade (lyricanim.js)
   const fxClean = cleanLyricFx({ ...base.lyricStyle, ...p.lyricStyle }, p.lyrics || base.lyrics);
   const anims = cleanLyricAnimations({ ...fxClean, texts: p.texts || base.texts });
-  return {
+  const out = {
     ...base,
     ...p,
     layers,
@@ -309,6 +310,8 @@ export function normalizeProject(p) {
       progress: { ...base.look.progress, ...look.progress },
     },
   };
+  if (p.linkAudioSong !== true) delete out.linkAudioSong; // a save without it keeps opening and adding as before
+  return out;
 }
 
 // a date typed as 12/5/2026 or 2026-12-5 before the date field: saved as 2026-12-05 (anything else is kept as it was)

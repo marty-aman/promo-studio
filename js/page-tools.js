@@ -8,6 +8,8 @@ import { realtimeNote } from './exportplan.js';
 import { planBatch, applyBatchItem, zipStore, postingSchedule, toICS } from './batch.js';
 import { sectionTextOf, addSectionText, rememberedSectionText } from './sectiontext.js';
 import { captionPicker } from './panel-captions.js';
+import { linkNewClip } from './panel-linkedaudio.js';
+import { syncLinked } from './linkedaudio.js';
 import { HOOK_OPENERS, HOOK_KINDS, HOOK_SOURCES, applyHookOpener } from './hooks.js';
 import { TRENDS, CALENDAR } from './inspiration.js';
 
@@ -167,7 +169,13 @@ export function hookOpeners({ store, engine, ui, settings, panels }) {
     const add = async () => {
       const rec = pick.value ? media.get(pick.value) : null;
       let sfx = null;
-      store.update((d) => (sfx = applyHookOpener(d, hk, { clipMediaId: rec && rec.id, clipKind: rec && rec.kind, clipDuration: rec && rec.duration, similar: settings.similarBands })));
+      store.update((d) => {
+        sfx = applyHookOpener(d, hk, { clipMediaId: rec && rec.id, clipKind: rec && rec.kind, clipDuration: rec && rec.duration, similar: settings.similarBands });
+        if (rec && rec.kind === 'video' && d.clips.length) {
+          linkNewClip(d, rec, d.clips[0].id); // the opener clip's sound as its own audio layer, like every added video
+          syncLinked(d); // the clips after it moved later: their sound layers follow
+        }
+      });
       if (sfx && panels && panels.actions.addBuiltinSfx) await panels.actions.addBuiltinSfx(sfx, 0);
       engine.seek(0);
       toast(`“${hk.title}” is the intro. Undo (Ctrl+Z) to go back.`, 'info', 4500);

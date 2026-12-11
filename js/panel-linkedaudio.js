@@ -10,19 +10,25 @@ export const linkAudioOn = () => loadSettings().linkAudio !== false;
 
 /** Inside the store.update that adds a clip: give it its sound layer when the setting, the project and the file allow it. */
 export function linkNewClip(d, rec, clipId) {
-  if (wantsLinkedAudio(d, rec, linkAudioOn())) linkClipAudio(d, clipId);
+  if (wantsLinkedAudio(d, rec, linkAudioOn(), d.linkAudioSong === true)) linkClipAudio(d, clipId);
 }
 
 /** The Audio tab's switch. */
-export function linkAudioToggle() {
-  const box = h('input', { type: 'checkbox', 'data-k': 'link-audio' });
-  box.checked = linkAudioOn();
-  box.addEventListener('change', () => {
-    const s = loadSettings();
-    s.linkAudio = box.checked;
-    saveSettings(s);
-  });
-  return h('label', { class: 'toggle', title: 'A new video clip gets a second row under it with its sound and waveform. Off while the edit has a song.' }, box, h('span', {}, 'Add each video’s sound as its own audio layer'));
+export function linkAudioToggle(store) {
+  const make = (k, label, title, checked, set) => {
+    const box = h('input', { type: 'checkbox', 'data-k': k });
+    box.checked = checked;
+    box.addEventListener('change', () => set(box.checked));
+    return h('label', { class: 'toggle', title }, box, h('span', {}, label));
+  };
+  return h('div', {},
+    make('link-audio', 'Add each video’s sound as its own audio layer', 'A new video clip gets a second row under it with its sound and waveform. Videos with no sound get none.', linkAudioOn(), (on) => {
+      const s = loadSettings();
+      s.linkAudio = on;
+      saveSettings(s);
+    }),
+    make('link-audio-song', 'Also when the edit has a song', 'On: a new video’s sound is added next to the song, on its own layer you can mute. Off: with a song a new video stays silent. This is per project; projects saved before this keep it off.', store.get().linkAudioSong === true, (on) => store.update((d) => { d.linkAudioSong = on; })),
+  );
 }
 
 /** Clip inspector: the "Clip sound" section. `volume` is the existing volume slider. */

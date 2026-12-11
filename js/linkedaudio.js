@@ -80,12 +80,12 @@ export function linkedGroups(d) {
 
 /**
  * Should a video that is being added get its sound as its own layer? `enabled` is the setting; a project with a
- * soundtrack (or one of the song flows) already has its sound, and a file known to have none gets no empty layer.
+ * soundtrack already has its sound (unless `withSong`, the "Also when the edit has a song" setting), and a file known to have none gets no empty layer.
  * A file whose sound could not be read (waveError skipped/failed) still gets one: it may well have sound.
  */
-export function wantsLinkedAudio(d, rec, enabled = true) {
+export function wantsLinkedAudio(d, rec, enabled = true, withSong = false) {
   if (!enabled || !rec || rec.kind !== 'video') return false;
-  if (d.song) return false;
+  if (d.song && !withSong) return false; // the soundtrack plays: only when the setting says so does a clip's sound join it
   if (rec.noAudio || rec.waveError === 'none' || rec.hasSound === false) return false;
   return true;
 }

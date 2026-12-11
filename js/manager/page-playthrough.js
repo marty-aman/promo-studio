@@ -3,7 +3,7 @@
 // one picked as the default, a timestamp sync with the song (matched pairs, a side-by-side comparison) and the option
 // to use a video's own sound as the song. The files live in the shared media library like every other song file;
 // the maths is in ../playthrough.js (unit tested).
-import { h, button, iconButton, toast } from '../dom.js';
+import { h, button, iconButton, iconLabelButton, toast } from '../dom.js';
 import { driveButton } from '../gdrive.js';
 import { media as mediaLib, ensureLoaded } from '../media.js';
 import { syncStem } from '../autosync.js';
@@ -115,8 +115,8 @@ export function playthroughSection(ctx, song, S, kit) {
         ),
         button(open ? 'Close the sync' : 'Sync with the song', () => ((ptUI.open === pt.id ? closeCompare() : openCompare(song, pt)), ctx.refresh ? ctx.refresh() : ctx.setTab('files')), { iconName: 'activity', variant: 'sm primary', title: 'Match moments of the playthrough with the song, side by side' }),
         button('Add', () => kit.send(m.id, 'playthrough-layer'), { iconName: 'plus', variant: 'sm', title: 'Add as a new layer at the playhead, lined up with the song by its pairs (its sound stays off)' }),
-        button('Add to main track', () => kit.send(m.id, 'playthrough'), { variant: 'sm ghost', title: 'Add to the end of the main video track, lined up with the song by its pairs (its sound stays off)' }),
-        button('Picture-in-picture', () => kit.send(m.id, 'playthrough-pip'), { iconName: 'layers', variant: 'sm', title: 'Add on top of the edit at the playhead, lined up with the song' }),
+        iconLabelButton('film', 'Add to main track', () => kit.send(m.id, 'playthrough'), 'Add to the end of the main video track, lined up with the song by its pairs (its sound stays off)'),
+        iconLabelButton('layers', 'Picture-in-picture', () => kit.send(m.id, 'playthrough-pip'), 'Add on top of the edit at the playhead, lined up with the song'),
         iconButton('trash', `Remove ${name} from this song`, drop, 'ghost'),
       ),
       open ? compareView(ctx, song, pt, S, m) : null,
