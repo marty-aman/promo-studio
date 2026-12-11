@@ -1814,14 +1814,16 @@ function renderFrameBase(ctx, W, H, project, t, env) {
     drawBackdrop(ctx, W, H, { kind: 'scene', scene: 'arena', color: c1, color2: c2 }, t, beat);
   }
   if (isVisible(project, 'video')) drawVideoLane(ctx, W, H, project, t, env);
-  // video layers sit directly on the picture, so the look (vignette, grain…) covers them too
-  for (const l of layers) {
-    if (l.type !== 'video') continue;
+  // Layers are drawn in stack order (the order of project.layers, bottom first), video layers and graphics layers
+  // interleaved, so a video layer dragged above a tab shows over it. The look (vignette, grain…) goes over the video
+  // layers below the first graphics layer, and over the picture when there are none (all of them, in a project
+  // whose video layers sit under its graphics layers, which is how every project before this was drawn).
+  const drawVideoStack = (l) => {
     const L = animate(l, t - (l.start || 0));
     const mo = layerMotion(L, t, visEnd);
     if (isStill(mo)) {
       drawVideoLayer(ctx, W, H, L, t, env);
-      continue;
+      return;
     }
     ctx.save();
     ctx.globalAlpha *= mo.alpha;
@@ -1832,11 +1834,20 @@ function renderFrameBase(ctx, W, H, project, t, env) {
     ctx.translate(-W / 2, -H / 2);
     drawVideoLayer(ctx, W, H, L, t, env);
     ctx.restore();
-  }
-  drawLook(ctx, W, H, project.look, t, project.look.tempo ? beatEnvelope(beatsOf(project, project.look), songT) : beat);
+  };
+  let lookDrawn = false;
+  const lookOnce = () => {
+    if (lookDrawn) return;
+    lookDrawn = true;
+    drawLook(ctx, W, H, project.look, t, project.look.tempo ? beatEnvelope(beatsOf(project, project.look), songT) : beat);
+  };
   // graphics layers in stack order
   for (const l0 of layers) {
-    if (l0.type === 'video') continue;
+    if (l0.type === 'video') {
+      drawVideoStack(l0);
+      continue;
+    }
+    lookOnce();
     // a layer shows from its start until its end (empty = the end card); the MIDI and game layers rely on this
     if (t < (l0.start || 0) || t >= (l0.end ?? visEnd)) continue;
     const la = animate(l0, t - (l0.start || 0));
@@ -1868,6 +1879,7 @@ function renderFrameBase(ctx, W, H, project, t, env) {
     if (fadeOwn) ctx.restore();
     if (moving) ctx.restore();
   }
+  lookOnce(); // no graphics layer: the look covers the whole picture
   if (isVisible(project, 'text')) drawTexts(ctx, W, H, onOnly(project.texts), t, beat, project.endCard.releaseDate, project);
   if (t < ecStart && isVisible(project, 'lyrics')) drawLyrics(ctx, W, H, project.lyrics.some((l) => l.disabled) ? { ...project, lyrics: onOnly(project.lyrics) } : project, t, beat);
   if (isVisible(project, 'endcard')) drawEndCard(ctx, W, H, project, t, env);

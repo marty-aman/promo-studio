@@ -230,7 +230,8 @@ export function filesTab(ctx, song, S) {
           h(
             'div',
             { class: 'row' },
-            button('Add to the video track', () => send(vm.id, 'clip'), { iconName: 'plus', variant: 'sm' }),
+            button('Add', () => send(vm.id, 'layer'), { iconName: 'plus', variant: 'sm primary', title: 'Add the whole video as a new layer at the playhead, on top' }),
+            button('Add to main track', () => send(vm.id, 'clip'), { variant: 'sm ghost', title: 'Add to the end of the main video track' }),
             button('Picture-in-picture', () => send(vm.id, 'overlay'), { iconName: 'layers', variant: 'sm', title: 'Add it on top of the edit at the playhead' }),
             button(busy('video') ? 'Uploading…' : 'Replace', pickVideo, { iconName: 'upload', variant: 'sm ghost', disabled: busy('video') }),
             iconButton('trash', 'Remove the music video from this song', dropVideo, 'ghost'),
@@ -267,7 +268,8 @@ export function filesTab(ctx, song, S) {
       h(
         'div',
         { class: 'row' },
-        button('Add', () => send(m.id, 'clip'), { iconName: 'plus', variant: 'sm', title: 'Add to the end of the video track' }),
+        button('Add', () => send(m.id, 'layer'), { iconName: 'plus', variant: 'sm primary', title: 'Add as a new layer at the playhead, on top (a video in full)' }),
+        button('Add to main track', () => send(m.id, 'clip'), { variant: 'sm ghost', title: 'Add to the end of the main video track' }),
         button('PiP', () => send(m.id, 'overlay'), { iconName: 'layers', variant: 'sm', title: 'Picture-in-picture at the playhead' }),
         iconButton('trash', `Remove ${m.name} from this song`, drop, 'ghost'),
       ),

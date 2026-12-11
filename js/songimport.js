@@ -20,7 +20,7 @@ export function songImportGroups(song, { info = () => null, midis = [], coverId 
   const soundId = songAudioId(song, has);
   const sound = soundId && info(soundId);
   const group = (key, label, items, reason) => ({ key, label, items, reason: items.length ? '' : reason });
-  const clipActions = [act('clip', 'Add to end', 'Add to the end of the video track'), act('overlay', 'On top', 'Picture-in-picture at the playhead')];
+  const clipActions = [act('layer', 'Add', 'The whole video as a new layer at the playhead, on top'), act('clip', 'Add to main track', 'Add to the end of the main video track'), act('overlay', 'On top', 'Picture-in-picture at the playhead')];
   const lyricItems = [];
   if (lyrics.kind === 'timed') lyricItems.push({ key: 'lyrics-timed', label: 'Timed lyrics', lyrics: 'timed', actions: [act('lyrics', 'Add', 'Replace the lyric lines with the song’s timed lyrics')] });
   if (String(song.lyrics || '').trim() && lyrics.kind !== 'instrumental') lyricItems.push({ key: 'lyrics-text', label: 'Lyrics text', lyrics: 'text', actions: [act('lyrics', 'At playhead', 'Add the lines at the playhead, 2.5 s a line, to tap along and time')] });
@@ -31,7 +31,7 @@ export function songImportGroups(song, { info = () => null, midis = [], coverId 
     group('tabs', 'Tabs and charts', f.tabs.map((t) => ({ key: t.id, label: t.title || t.name, mediaId: t.id, actions: [act('tab', 'Add', 'Show the tab on the video')] })), 'No Guitar Pro file on this song'),
     group('midi', 'MIDI', midis.filter((m) => has(m.id)).map((m) => ({ key: m.id, label: m.name, mediaId: m.id, actions: [act('midi', 'Show on video')] })), 'No MIDI file named like this song'),
     group('cover', 'Cover art', coverId && has(coverId) ? [{ key: 'cover', label: (info(coverId) || {}).name || 'Cover', mediaId: coverId, actions: [act('cover', 'Use on end card')] }] : [], 'No cover art on this song or its release'),
-    group('playthroughs', 'Playthroughs', f.playthroughs.map((m) => ({ key: m.ptId || m.id, label: `${m.section}: ${m.label}`, mediaId: m.id, actions: [act('playthrough', 'Add to end', 'Lined up with the song by its sync pairs; its sound stays off'), act('playthrough-pip', 'On top')] })), 'No playthroughs on this song'),
+    group('playthroughs', 'Playthroughs', f.playthroughs.map((m) => ({ key: m.ptId || m.id, label: `${m.section}: ${m.label}`, mediaId: m.id, actions: [act('playthrough-layer', 'Add', 'As a new layer at the playhead, lined up with the song by its sync pairs; its sound stays off'), act('playthrough', 'Add to main track', 'Lined up with the song by its sync pairs; its sound stays off'), act('playthrough-pip', 'On top')] })), 'No playthroughs on this song'),
     group('video', 'Music video', f.video ? [{ key: 'mv', label: f.video.name, mediaId: f.video.id, actions: clipActions }] : [], 'No music video on this song'),
     group('footage', 'Footage', f.footage.map((m) => ({ key: m.id, label: m.note || m.name, mediaId: m.id, actions: clipActions })), 'No footage on this song'),
   ];

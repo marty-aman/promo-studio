@@ -22,7 +22,7 @@ test('a song with everything lists every kind with its actions', () => {
   assert.deepEqual(g(groups, 'stems').items.map((i) => i.actions.map((a) => a.how)), [['audio', 'drums', 'viz'], ['audio', 'viz']]);
   assert.deepEqual(g(groups, 'lyrics').items.map((i) => i.lyrics), ['timed', 'text']);
   assert.equal(g(groups, 'audio').items[0].mediaId, 'mSong');
-  assert.deepEqual(g(groups, 'video').items[0].actions.map((a) => a.how), ['clip', 'overlay']);
+  assert.deepEqual(g(groups, 'video').items[0].actions.map((a) => a.how), ['layer', 'clip', 'overlay']);
   assert.equal(g(groups, 'cover').items[0].actions[0].how, 'cover');
   assert.equal(g(groups, 'midi').items[0].actions[0].how, 'midi');
 });

@@ -1349,7 +1349,7 @@ manager = createManager({
       return { id: m.id, name: m.name, kind: m.kind, duration: Number.isFinite(m.duration) ? m.duration : 0, thumb: m.thumb || null, url: m.url || (m.kind === 'image' ? m.thumb : null) || null, width: m.width || 0, height: m.height || 0, peaks: m.peaks || null, peaksPerSec: m.peaksPerSec || 0, ...tab };
     },
     /**
-     * Put a song's file into the current edit. `how`: 'clip' (end of the main video track),
+     * Put a song's file into the current edit. `how`: 'layer' (the whole video as a new layer on top at the playhead), 'clip' (end of the main video track),
      * 'overlay' (picture-in-picture at the playhead), 'drums' (drum chart from a drum stem),
      * 'viz' (visualizer that listens to the file), 'audio' (extra audio track at the playhead).
      * `open` switches to the Video Studio afterwards.
@@ -1360,7 +1360,7 @@ manager = createManager({
       sendToEdit(rec, how);
       if (open && how !== 'tabstudio') {
         setMode('studio');
-        if (how === 'clip' || how === 'overlay') ui.openTab('video');
+        if (how === 'clip' || how === 'overlay' || how === 'layer') ui.openTab('video');
       }
     },
     /** Song Files > "Make a tab from this stem": open Tab Studio with the stem and part picked. */
@@ -2377,6 +2377,7 @@ function addPlaythroughClip(rec, how) {
   const entry = song && playthroughsOf(song).find((x) => x.mediaId === rec.id);
   const map = entry && store.get().song && store.get().song.mediaId !== rec.id ? mappingOf(entry) : null;
   const place = (start, d) => clipForPlaythrough(map, songOffsetAt(start, d.song));
+  if (how === 'playthrough-layer') return panels.actions.addVideoLayer(rec, { place });
   if (how === 'playthrough') {
     panels.actions.addClip(rec, null, { from: 0 });
     store.patch((d) => {
@@ -2411,8 +2412,9 @@ function addPlaythroughClip(rec, how) {
   if (selectId) ui.select({ type: 'layer', id: selectId });
 }
 function sendToEdit(rec, how) {
-  if (how === 'playthrough' || how === 'playthrough-pip') return addPlaythroughClip(rec, how);
+  if (how === 'playthrough' || how === 'playthrough-pip' || how === 'playthrough-layer') return addPlaythroughClip(rec, how);
   if (how === 'clip') return panels.actions.addClip(rec);
+  if (how === 'layer') return panels.actions.addVideoLayer(rec); // the whole video as a new layer on top (images and the rest keep their old Add)
   if (how === 'tab') return panels.actions.useTab(rec);
   if (how === 'tabstudio') {
     const own = songSync.tab(rec.id);
