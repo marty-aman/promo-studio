@@ -7,7 +7,7 @@
 //    chords on neighbouring strings)
 //  - modelToMidi: a Tab Studio model (with your corrections) as a .mid for the MIDI notes and game layers
 // note = { start, dur, pitch, amp } (seconds, MIDI, 0..1); vel is added by cleanNotes.
-import { barQuarters, notePitch, schedule, tsAt, TUNINGS } from './tabedit.js';
+import { barQuarters, barLen, notePitch, schedule, tsAt, TUNINGS } from './tabedit.js';
 import { writeMidi } from './midi.js';
 
 export const GRIDS = [
@@ -409,24 +409,65 @@ export function notesToTrack(notes, { tuning, name = 'Guitar (draft from stem)',
  * from bar 1, so a MIDI notes layer with offset = model.offset lines up with the song. Dead notes are left out,
  * ghost notes are quiet. Returns Uint8Array, or null when there are no notes.
  */
-export function modelToMidi(model, { ppq = 480 } = {}) {
+export function modelToMidi(model, { ppq = 480, musical = false } = {}) {
   const bpm = model.tempo || 120;
   const perSec = (ppq * bpm) / 60; // shortcut: ticks follow seconds at the first tempo, so tempo changes keep time but not bar lines
   const { events, plays } = schedule(model);
+  // musical: ticks follow the bars (quarter notes) and the tempo changes are written, for a file you open elsewhere
+  let tickOf = (time) => Math.round(time * perSec);
+  const tempos = [];
   const timeSigs = [];
-  for (const p of plays) {
-    const ts = tsAt(model, p.bar);
-    const last = timeSigs[timeSigs.length - 1];
-    if (!last || last.num !== ts[0] || last.den !== ts[1]) timeSigs.push({ tick: Math.round(p.time * perSec), num: ts[0], den: ts[1] });
+  if (musical) {
+    let q = 0;
+    const starts = plays.map((p) => {
+      const at = q;
+      q += barLen(model, p.bar);
+      return at;
+    });
+    const quarterIn = (p, time) => {
+      // the quarter note of this bar at `time`: at(q) goes up with q, so find q by halving
+      let lo = 0;
+      let hi = barLen(model, p.bar);
+      for (let i = 0; i < 40; i++) {
+        const mid = (lo + hi) / 2;
+        if (p.at(mid) < time - p.time) lo = mid;
+        else hi = mid;
+      }
+      return (lo + hi) / 2;
+    };
+    tickOf = (time) => {
+      let k = 0;
+      while (k < plays.length - 1 && plays[k + 1].time <= time + 1e-9) k++;
+      return plays.length ? Math.round((starts[k] + quarterIn(plays[k], time)) * ppq) : 0;
+    };
+    plays.forEach((p, k) => {
+      const t0 = Math.round(starts[k] * ppq);
+      const mids = (model.tempoMid && model.tempoMid[p.bar]) || [];
+      for (const [tick, v] of [[t0, p.bpm], ...mids.map(([r, v]) => [t0 + Math.round(r * barLen(model, p.bar) * ppq), v])]) {
+        const last = tempos[tempos.length - 1];
+        if (!last || Math.abs(last.bpm - v) > 1e-6) tempos.push({ tick, bpm: v });
+      }
+      const ts = tsAt(model, p.bar);
+      const last = timeSigs[timeSigs.length - 1];
+      if (!last || last.num !== ts[0] || last.den !== ts[1]) timeSigs.push({ tick: t0, num: ts[0], den: ts[1] });
+    });
+  } else {
+    for (const p of plays) {
+      const ts = tsAt(model, p.bar);
+      const last = timeSigs[timeSigs.length - 1];
+      if (!last || last.num !== ts[0] || last.den !== ts[1]) timeSigs.push({ tick: Math.round(p.time * perSec), num: ts[0], den: ts[1] });
+    }
   }
   const tracks = model.tracks.map((t, ti) => ({ name: t.name, ch: t.kind === 'drums' ? 9 : Math.min(8, ti), notes: [] }));
   for (const ev of events) {
     const t = model.tracks[ev.track];
+    const tick = tickOf(ev.time);
+    const dur = musical ? tickOf(ev.time + ev.dur) - tick : ev.dur * perSec;
     for (const n of ev.notes) {
-      if (t.kind === 'drums') tracks[ev.track].notes.push({ tick: Math.round(ev.time * perSec), note: n.m, vel: 100, len: Math.round(ppq / 8) });
-      else if (!(n.tech && n.tech.x)) tracks[ev.track].notes.push({ tick: Math.round(ev.time * perSec), note: notePitch(t, n), vel: n.tech && n.tech.g ? 50 : 100, len: Math.max(1, Math.round(ev.dur * perSec * 0.95)) });
+      if (t.kind === 'drums') tracks[ev.track].notes.push({ tick, note: n.m, vel: 100, len: Math.round(ppq / 8) });
+      else if (!(n.tech && n.tech.x)) tracks[ev.track].notes.push({ tick, note: notePitch(t, n), vel: n.tech && n.tech.g ? 50 : 100, len: Math.max(1, Math.round(dur * 0.95)) });
     }
   }
   const used = tracks.filter((t) => t.notes.length);
-  return used.length ? writeMidi(used, { ppq, bpm, timeSigs }) : null;
+  return used.length ? writeMidi(used, { ppq, bpm: musical && tempos.length ? tempos[0].bpm : bpm, timeSigs, ...(musical ? { tempos } : {}) }) : null;
 }

@@ -176,6 +176,8 @@ body.dropping::after { content: 'Drop to add to your library'; position: fixed; 
 .media-acts .btn.sm { padding: 3px 6px; font-size: 11px; }
 .media-acts .icon-btn { width: 26px; height: 26px; }
 .media-acts .icon-btn:last-child { margin-left: auto; }
+/* a Guitar Pro or MIDI card has more buttons than fit the card's width: they wrap instead of running out of it */
+.media-acts.wrap { flex-wrap: wrap; }
 .search-row { display: flex; gap: 6px; margin-bottom: 6px; }
 .stock-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
 .stock-item { position: relative; border-radius: 6px; overflow: hidden; background: var(--panel-2); border: 1px solid var(--border); }
