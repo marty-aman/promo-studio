@@ -4,7 +4,7 @@ import { media, videoWaveform } from './media.js';
 import { waveLabel } from './wavestate.js';
 import { createWaveDetail, decodeMono, levelFor } from './wavedetail.js';
 import { linkedGroups, linkedRowVis, syncLinked, isSynced, blockOf, findLinkedClip } from './linkedaudio.js';
-import { toggleDesync, SYNCED_HINT } from './panel-linkedaudio.js';
+import { toggleDesync, SYNCED_HINT, takeReveal } from './panel-linkedaudio.js';
 import { isVisible, findClip } from './state.js';
 import { OFF_KEY, isOff } from './itemoff.js';
 import { h, icon, toast } from './dom.js';
@@ -677,6 +677,22 @@ export function createTimeline({ root, store, engine, ui }) {
     drawKeyframes(p, s);
     playhead.style.left = `${engine.t * s}px`;
     content.append(playhead);
+    revealLinked();
+  }
+
+  /** A sound layer was just added: scroll so it (and the video row above it) is in view; a short timeline would hide it below the fold. */
+  function revealLinked() {
+    const id = takeReveal();
+    const blk = id && content.querySelector(`.linkedrow [data-id="${id}"]`);
+    const row = blk && blk.closest('.tl-track');
+    if (!row || !scroller.clientHeight) return;
+    const top0 = scroller.getBoundingClientRect().top - scroller.scrollTop;
+    const bottom = row.getBoundingClientRect().bottom - top0;
+    const above = row.previousElementSibling;
+    const top = (above || row).getBoundingClientRect().top - top0;
+    if (top >= scroller.scrollTop && bottom <= scroller.scrollTop + scroller.clientHeight) return;
+    scroller.scrollTop = bottom - top <= scroller.clientHeight ? Math.max(0, Math.min(top, bottom - scroller.clientHeight)) : top;
+    heads.scrollTop = scroller.scrollTop;
   }
 
   // ------------------------------------------------------------ moving overlay clips to another video layer
