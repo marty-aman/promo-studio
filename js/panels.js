@@ -216,7 +216,7 @@ export function createPanels({ store, engine, ui }) {
           clip.in = inForSyncPoint(pt, laid ? laid.start : 0, songOffsetAt(laid ? laid.start : 0, d.song), rec.duration, clip.duration);
           if (first && rec.duration) clip.duration = Math.max(0.5, Math.min(clip.duration, +(rec.duration - clip.in).toFixed(2)));
         }
-        if (pt == null) linkNewClip(d, rec, clip.id); // its sound as its own audio layer (linkedaudio.js)
+        linkNewClip(d, rec, clip.id); // its sound as its own audio layer, also for the song's music video lined up with the song (it can be muted on its row)
         const total = d.clips.reduce((s, c) => s + c.duration, 0);
         if (d.clips.length === 1 && !d.song) d.duration = Math.max(d.duration, +(total + (d.endCard.enabled ? d.endCard.duration : 0)).toFixed(2));
         if (first) lengthMsg = applyAutoLength(d, typeof autoLength === 'number' ? autoLength : clip.duration, lengthFrom || rec.name);

@@ -3,6 +3,7 @@ import { layoutClips, songToTimeline, timelineToSong, snap, clamp, formatTime, m
 import { media, videoWaveform } from './media.js';
 import { waveLabel } from './wavestate.js';
 import { createWaveDetail, decodeMono, levelFor } from './wavedetail.js';
+import { splitSound, soundLayerGaps, addSoundLayers } from './panel-linkedaudio.js';
 import { linkedGroups, linkedRowVis, syncLinked, isSynced, blockOf, findLinkedClip } from './linkedaudio.js';
 import { toggleDesync, SYNCED_HINT, takeReveal } from './panel-linkedaudio.js';
 import { isVisible, findClip } from './state.js';
@@ -277,18 +278,19 @@ export function createTimeline({ root, store, engine, ui }) {
     });
     if (!el || !rec) return el;
     const off = !!a.desync;
-    el.title = off ? `${el.title}: desynced from its clip. Click the broken chain to re-sync it.` : `${el.title}: linked to its clip, so it moves and trims with it. Click the chain to desync it.`;
+    el.dataset.locked = off ? 'false' : 'true';
+    el.title = off ? `${el.title}: unlocked from its clip. Click the open lock to lock it to the video again.` : `${el.title}: locked to its clip, so it moves and trims with it. Click the lock to unlock it.`;
     el.classList.toggle('desynced', off);
-    // the chain: click to desync (broken chain) or re-sync; one undo step either way
+    // the lock: closed = the sound follows its clip, open = it moves and trims on its own; one undo step either way
     el.prepend(h('button', {
       type: 'button',
       class: `tl-chain${off ? ' broken' : ''}`,
-      title: off ? 'Desynced: click to re-sync with the video' : 'Linked: click to desync the audio from the video',
-      'aria-label': off ? 'Re-sync audio with the video' : 'Desync audio from the video',
+      title: off ? 'Unlocked: click to lock the audio to the video again (re-sync)' : 'Locked to the video: click to unlock it and move or trim the audio on its own',
+      'aria-label': off ? 'Lock the audio to the video again (re-sync)' : 'Unlock the audio from the video (desync)',
       'aria-pressed': off ? 'true' : 'false',
       onpointerdown: (e) => e.stopPropagation(),
       onclick: (e) => (e.stopPropagation(), toggleDesync(store, { blockId: a.id })),
-    }, icon(off ? 'unlink' : 'link', 12)));
+    }, icon(off ? 'unlock' : 'lock', 12)));
     const state = rec.kind === 'video' && !rec.peaks ? videoWaveform(rec, () => {
       cancelAnimationFrame(waveRedraw);
       waveRedraw = requestAnimationFrame(() => render());
@@ -314,6 +316,15 @@ export function createTimeline({ root, store, engine, ui }) {
     const c = waveformCanvas(rec, clip.in || 0, (clip.in || 0) + clip.duration * sp, widthPx, 20, 'rgba(255,214,102,.85)', parseFloat(el.style.left) || 0);
     c.classList.add('clip-wave');
     el.append(c);
+    // a clip whose sound is still only this strip (an older edit): one click gives it its own locked sound layer
+    el.append(h('button', {
+      type: 'button',
+      class: 'clip-own-sound',
+      title: 'Give this clip’s sound its own audio layer under it (locked to the clip, with its own mute)',
+      'aria-label': 'Give this clip’s sound its own layer',
+      onpointerdown: (e) => e.stopPropagation(),
+      onclick: (e) => (e.stopPropagation(), splitSound(store, clip.id)),
+    }, icon('music', 12)));
   }
 
   const put = (row, el) => el && row.append(el);
@@ -348,7 +359,8 @@ export function createTimeline({ root, store, engine, ui }) {
     setWindow();
     content.replaceChildren();
     renderLegend(p);
-    heads.replaceChildren(h('div', { class: 'tl-head ruler-head' }, formatTime(engine.t)));
+    const gaps = soundLayerGaps(p).length;
+    heads.replaceChildren(h('div', { class: 'tl-head ruler-head' }, formatTime(engine.t), gaps ? h('button', { type: 'button', class: 'tl-sound-gaps', 'data-k': 'sound-gaps', title: `${gaps} clip${gaps === 1 ? ' has' : 's have'} their sound on the clip itself. Give ${gaps === 1 ? 'it its' : 'them each their'} own locked audio layer.`, 'aria-label': `Give the ${gaps} clips with sound their own audio layers`, onclick: () => addSoundLayers(store) }, icon('music', 12), String(gaps)) : null));
     const sel = ui.selection;
     const grp = group();
     groupKeys = grp ? new Set(grp.map(keyOf)) : null;

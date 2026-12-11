@@ -11,3 +11,8 @@ body.touch .tl-block.aud.linked .tl-label { padding-left: 32px; }
 .tl-track.linkedrow { background: rgba(45, 212, 191, 0.04); }
 .linked-note { margin: 4px 0 8px; }
 .linked-note .muted { margin: 0 0 6px; }
+/* an older clip whose sound is still only the strip on it: a small button gives it its own sound layer */
+.tl-block .clip-own-sound { position: absolute; right: 2px; bottom: 2px; z-index: 3; width: 18px; height: 18px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 4px; background: rgba(0, 0, 0, 0.55); color: #ffd666; cursor: pointer; }
+.tl-block .clip-own-sound:hover { background: rgba(0, 0, 0, 0.8); }
+body.touch .tl-block .clip-own-sound { width: 26px; height: 26px; }
+.ruler-head .tl-sound-gaps { margin-left: 6px; display: inline-flex; align-items: center; gap: 2px; padding: 1px 5px; border: 0; border-radius: 9px; background: #ffd666; color: #1a1205; font-size: 10px; cursor: pointer; }
