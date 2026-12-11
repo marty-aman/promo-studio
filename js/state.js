@@ -95,7 +95,7 @@ export function newProject() {
     background: '#000000',
     clips: [],
     song: null, // { mediaId, offset, volume, fadeIn, fadeOut }
-    linkAudioSong: true, // a new video's sound gets its own audio layer even with a song (linkedaudio.js); old saves have none = off
+    linkAudioSong: true, // a new video's sound gets its own audio layer even with a song (linkedaudio.js); an old save has none = on when adding; only an explicit false turns it off
     audioTracks: [],
     lyrics: [],
     lyricStyle: defaultLyricStyle(),
@@ -310,7 +310,7 @@ export function normalizeProject(p) {
       progress: { ...base.look.progress, ...look.progress },
     },
   };
-  if (p.linkAudioSong !== true) delete out.linkAudioSong; // a save without it keeps opening and adding as before
+  if (typeof p.linkAudioSong !== 'boolean') delete out.linkAudioSong; // a save without it keeps opening exactly as before; adding a video treats 'none' as on (only an explicit false is off)
   return out;
 }
 

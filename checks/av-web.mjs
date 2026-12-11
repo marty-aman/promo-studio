@@ -2,7 +2,7 @@
 // At 1440 and 390 px: a video WITH sound added through each path (Add on a file, Add to main track, upload and drop,
 // From your songs / Import from song, picture-in-picture, the layer's Add at the playhead, the opener hook) gets a
 // linked audio block (clip muted, block carries the sound); a silent video gets none; the setting off gives none;
-// a song as the soundtrack gives one when the project's "Also when the edit has a song" is on (the default for new projects, off for old saves). Then the button rows
+// a song as the soundtrack gives one unless the project's "Also when the edit has a song" was turned off (on for new projects and for old saves). Then the button rows
 // (header, timeline toolbar, file cards and song file rows) measure as one line by element tops.
 import { spawn } from 'node:child_process';
 import { launchFirefox } from './bidi.mjs';
@@ -106,7 +106,7 @@ async function run(width, height, label) {
     // a song as the soundtrack: on by default for a new project, off for a save that has no value
     await q(`(async () => { const { newProject, normalizeProject } = await import('/js/state.js'); const old = normalizeProject({ name: 'old', clips: [], song: null }); window.__dflt = { fresh: newProject().linkAudioSong, old: 'linkAudioSong' in old }; return 1; })()`);
     const dflt = await q('window.__dflt');
-    ok(dflt.fresh === true && dflt.old === false, 'a new project has "Also when the edit has a song" on; a save from before has none (off)');
+    ok(dflt.fresh === true && dflt.old === false, 'a new project has "Also when the edit has a song" on; a save from before has none (treated as on when adding)');
     await q(RESET(true, {}, true));
     await add(`window.__pvm.panels.actions.addVideoLayer(window.__pvm.media.get('${ids.A}'))`);
     s = await q(STATE);
@@ -114,7 +114,12 @@ async function run(width, height, label) {
     await q(RESET(true, {}, false));
     await add(`window.__pvm.panels.actions.addVideoLayer(window.__pvm.media.get('${ids.A}'))`);
     s = await q(STATE);
-    ok(s.clips === 1 && s.blocks === 0, 'with a song and the project setting off (an old save) the sound stays off');
+    ok(s.clips === 1 && s.blocks === 0, 'with a song and the project setting turned off the sound stays off');
+    await q(RESET(true, {}, true));
+    await q(`(() => { delete window.__pvm.store.get().linkAudioSong; window.__pvm.store.update((d) => { delete d.linkAudioSong; }); return 1; })()`);
+    await add(`window.__pvm.panels.actions.addVideoLayer(window.__pvm.media.get('${ids.A}'))`);
+    s = await q(STATE);
+    ok(s.linked === 1 && s.muted, 'with a song and no project setting at all (an old save) the sound is added too');
     // the timeline shows it
     await q(RESET(true, {}, true));
     await add(`window.__pvm.panels.actions.addVideoLayer(window.__pvm.media.get('${ids.A}'))`);

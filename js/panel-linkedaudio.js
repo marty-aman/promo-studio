@@ -3,14 +3,44 @@
 import { h, button, toast, section } from './dom.js';
 import { loadSettings, saveSettings, findClip } from './state.js';
 import { media } from './media.js';
-import { linkClipAudio, wantsLinkedAudio, blockOf, findLinkedClip, desyncBlock, resyncBlock, offsetWords } from './linkedaudio.js';
+import { linkClipAudio, wantsLinkedAudio, blockOf, findLinkedClip, desyncBlock, resyncBlock, offsetWords, clipsLackingSound, linkAllClips } from './linkedaudio.js';
 
 /** "Add each video's sound as its own audio layer" (on unless turned off in the Audio tab). */
 export const linkAudioOn = () => loadSettings().linkAudio !== false;
 
 /** Inside the store.update that adds a clip: give it its sound layer when the setting, the project and the file allow it. */
 export function linkNewClip(d, rec, clipId) {
-  if (wantsLinkedAudio(d, rec, linkAudioOn(), d.linkAudioSong === true)) linkClipAudio(d, clipId);
+  if (wantsLinkedAudio(d, rec, linkAudioOn(), d.linkAudioSong !== false)) {
+    const made = linkClipAudio(d, clipId);
+    if (made) revealId = made.id;
+  }
+}
+
+let revealId = null;
+/** The block just made by linkNewClip, once: the timeline scrolls its row into view (a short timeline hides new rows). */
+export const takeReveal = () => {
+  const id = revealId;
+  revealId = null;
+  return id;
+};
+
+/** Clips with sound that have no audio layer yet (silent files, clips already linked and clips whose file is gone are not counted). */
+export const soundLayerGaps = (p) => clipsLackingSound(p, (id) => media.get(id));
+
+/** "Add sound layers for all clips": every video clip with sound and no layer gets one, in one undo step. Returns how many. */
+export function addSoundLayers(store) {
+  let n = 0;
+  store.update((d) => {
+    n = linkAllClips(d, (id) => media.get(id));
+  });
+  toast(n ? `Added ${n} sound layer${n === 1 ? '' : 's'}.` : 'Every clip with sound already has its sound layer.');
+  return n;
+}
+
+/** The inspector button for the above, or null when no clip lacks one. */
+export function addAllSoundButton(store) {
+  const n = soundLayerGaps(store.get()).length;
+  return n ? button('Add sound layers for all clips', () => addSoundLayers(store), { iconName: 'music', variant: 'sm', title: `Give the ${n} clip${n === 1 ? '' : 's'} with sound that ${n === 1 ? 'has' : 'have'} no sound layer one, as Split sound does for a single clip. Silent videos get none.` }) : null;
 }
 
 /** The Audio tab's switch. */
@@ -27,7 +57,7 @@ export function linkAudioToggle(store) {
       s.linkAudio = on;
       saveSettings(s);
     }),
-    make('link-audio-song', 'Also when the edit has a song', 'On: a new video’s sound is added next to the song, on its own layer you can mute. Off: with a song a new video stays silent. This is per project; projects saved before this keep it off.', store.get().linkAudioSong === true, (on) => store.update((d) => { d.linkAudioSong = on; })),
+    make('link-audio-song', 'Also when the edit has a song', 'On: a new video’s sound is added next to the song, on its own layer you can mute. Off: with a song a new video stays silent. This is per project; projects saved before this have it on when you add a video (their clips are not changed).', store.get().linkAudioSong !== false, (on) => store.update((d) => { d.linkAudioSong = on; })),
   );
 }
 
@@ -45,6 +75,7 @@ export function clipSoundSection({ store, ui, sel, volume }) {
       h('div', { class: 'row wrap' },
         button('Select the sound', () => ui.select({ type: 'audio', id: block.id }), { iconName: 'music', variant: 'sm' }),
         desyncButton(store, { clipId: sel.id }),
+        addAllSoundButton(store),
       ),
     );
   }
@@ -54,6 +85,7 @@ export function clipSoundSection({ store, ui, sel, volume }) {
     'Clip sound',
     volume,
     none ? h('p', { class: 'muted small' }, 'This video has no sound.') : button('Split sound to its own layer', () => splitSound(store, sel.id), { iconName: 'music', variant: 'sm', title: 'Make the sound its own audio layer under the clip (volume 1 when the clip is muted). The clip is then muted so nothing plays twice.' }),
+    addAllSoundButton(store),
   );
 }
 

@@ -125,6 +125,16 @@ export function linkClipAudio(d, clipId, makeId = uid) {
   return block;
 }
 
+/** Video clips with sound (per `recOf(mediaId)`) and no audio block yet. */
+export const clipsLackingSound = (d, recOf) => allClips(d).filter((c) => c.kind === 'video' && !blockOf(d, c) && wantsLinkedAudio(d, recOf(c.mediaId), true, true));
+
+/** Give every one of those its own linked audio block (the song and the per-project setting do not matter: this is asked for). Returns how many. */
+export function linkAllClips(d, recOf, makeId = uid) {
+  let n = 0;
+  for (const c of clipsLackingSound(d, recOf)) if (linkClipAudio(d, c.id, makeId)) n++;
+  return n;
+}
+
 /** Linked and following its clip (not desynced): the sound that moves and trims only with its clip. */
 export const isSynced = (d, a) => !!(a && a.linkId && !a.desync && findLinkedClip(d, a.linkId));
 

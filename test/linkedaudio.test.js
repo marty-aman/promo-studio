@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { newProject, normalizeProject } from '../js/state.js';
 import { audioPlan } from '../js/exportplan.js';
 import { layoutClips } from '../js/core.js';
-import { desyncBlock, resyncBlock, isSynced, offsetWords, linkClipAudio, syncLinked, unlinkBlock, unlinkClip, wantsLinkedAudio, linkedGroups, linkedSilent, blockOf, findLinkedClip } from '../js/linkedaudio.js';
+import { desyncBlock, resyncBlock, isSynced, offsetWords, linkClipAudio, syncLinked, unlinkBlock, unlinkClip, wantsLinkedAudio, linkedGroups, linkedSilent, blockOf, findLinkedClip, clipsLackingSound, linkAllClips } from '../js/linkedaudio.js';
 import { splitClipAt, splitItem, duplicateItem, copyItem, pasteItem } from '../js/studioedit.js';
 import { applyMove, planMove, deleteGroup, copyGroup, pasteGroup } from '../js/multimove.js';
 
@@ -270,4 +270,23 @@ test('"also when the edit has a song" is on for a new project and absent from an
   const old = normalizeProject({ name: 'old', clips: [] });
   assert.equal('linkAudioSong' in old, false);
   assert.equal(normalizeProject({ name: 'x', linkAudioSong: true }).linkAudioSong, true);
+});
+
+test('an explicit "also when the edit has a song: off" survives save and open; an old save stays without the field', () => {
+  assert.equal(normalizeProject({ name: 'x', linkAudioSong: false }).linkAudioSong, false);
+  assert.equal('linkAudioSong' in normalizeProject({ name: 'x', linkAudioSong: 'yes' }), false);
+});
+
+test('linkAllClips: every video clip with sound and no block gets one; silent, linked and non-video clips do not', () => {
+  const d = { song: { mediaId: 's' }, audioTracks: [], layers: [{ id: 'L', type: 'video', clips: [{ id: 'o1', kind: 'video', mediaId: 'v2', start: 1, in: 0, duration: 3, volume: 0.6 }] }],
+    clips: [{ id: 'c1', kind: 'video', mediaId: 'v1', in: 0, duration: 4, volume: 1 }, { id: 'c2', kind: 'video', mediaId: 'mute', in: 0, duration: 2, volume: 1 }, { id: 'c3', kind: 'image', mediaId: 'i', in: 0, duration: 2 }, { id: 'c4', kind: 'video', mediaId: 'gone', in: 0, duration: 2 }] };
+  const recs = { v1: { kind: 'video' }, v2: { kind: 'video' }, mute: { kind: 'video', noAudio: true }, i: { kind: 'image' } };
+  const recOf = (id) => recs[id];
+  assert.equal(clipsLackingSound(d, recOf).length, 2);
+  assert.equal(linkAllClips(d, recOf), 2, 'a song does not stop it: it is asked for');
+  assert.equal(d.audioTracks.length, 2);
+  assert.equal(d.clips[0].volume, 0);
+  assert.equal(d.layers[0].clips[0].volume, 0);
+  assert.equal(d.audioTracks.find((a) => a.mediaId === 'v2').volume, 0.6);
+  assert.equal(linkAllClips(d, recOf), 0, 'a second run adds nothing');
 });
