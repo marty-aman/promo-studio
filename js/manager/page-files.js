@@ -1,7 +1,7 @@
 // A song's Files tab: its Guitar Pro tabs, stems, the music video and raw footage, kept in the shared media library.
 // Each file can be sent to the Video Studio: footage and the music video as clips or picture-in-
 // picture, stems as a drum chart, a visualizer or an extra audio track.
-import { h, button, iconButton, toast, pickFiles } from '../dom.js';
+import { h, button, iconButton, iconLabelButton, toast, pickFiles } from '../dom.js';
 import { driveButton } from '../gdrive.js';
 import { relinkNotice } from '../relink.js';
 import { media as mediaLib, ensureLoaded } from '../media.js';
@@ -231,8 +231,8 @@ export function filesTab(ctx, song, S) {
             'div',
             { class: 'row' },
             button('Add', () => send(vm.id, 'layer'), { iconName: 'plus', variant: 'sm primary', title: 'Add the whole video as a new layer at the playhead, on top' }),
-            button('Add to main track', () => send(vm.id, 'clip'), { variant: 'sm ghost', title: 'Add to the end of the main video track' }),
-            button('Picture-in-picture', () => send(vm.id, 'overlay'), { iconName: 'layers', variant: 'sm', title: 'Add it on top of the edit at the playhead' }),
+            iconLabelButton('film', 'Add to main track', () => send(vm.id, 'clip'), 'Add to the end of the main video track'),
+            iconLabelButton('layers', 'Picture-in-picture', () => send(vm.id, 'overlay'), 'Add it on top of the edit at the playhead'),
             button(busy('video') ? 'Uploading…' : 'Replace', pickVideo, { iconName: 'upload', variant: 'sm ghost', disabled: busy('video') }),
             iconButton('trash', 'Remove the music video from this song', dropVideo, 'ghost'),
           ),
@@ -269,8 +269,8 @@ export function filesTab(ctx, song, S) {
         'div',
         { class: 'row' },
         button('Add', () => send(m.id, 'layer'), { iconName: 'plus', variant: 'sm primary', title: 'Add as a new layer at the playhead, on top (a video in full)' }),
-        button('Add to main track', () => send(m.id, 'clip'), { variant: 'sm ghost', title: 'Add to the end of the main video track' }),
-        button('PiP', () => send(m.id, 'overlay'), { iconName: 'layers', variant: 'sm', title: 'Picture-in-picture at the playhead' }),
+        iconLabelButton('film', 'Add to main track', () => send(m.id, 'clip'), 'Add to the end of the main video track'),
+        iconLabelButton('layers', 'PiP', () => send(m.id, 'overlay'), 'Picture-in-picture at the playhead'),
         iconButton('trash', `Remove ${m.name} from this song`, drop, 'ghost'),
       ),
     );

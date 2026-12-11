@@ -207,11 +207,13 @@ const tlToolbar = h(
   snapBtn,
   h('div', { class: 'spacer' }),
   tlHint,
-  button('Fit', () => ui.zoomToFit(), { variant: 'sm', title: 'Zoom to fit the whole edit (Shift+Z)' }),
+  button('Fit', () => ui.zoomToFit(), { variant: 'sm fit', title: 'Zoom to fit the whole edit (Shift+Z)' }),
   iconButton('zoomOut', 'Zoom out', () => ui.setZoom(ui.pxPerSec / 1.3)),
   zoom,
   iconButton('zoomIn', 'Zoom in', () => ui.setZoom(ui.pxPerSec * 1.3)),
 );
+// on a phone the words are hidden (mobile-video.css): the names stay for screen readers
+tlToolbar.querySelectorAll('.btn').forEach((b) => b.setAttribute('aria-label', b.textContent.trim()));
 const timelineRoot = h('section', { class: 'timeline', 'aria-label': 'Timeline' }, tlToolbar);
 const pageEl = h('div', { class: 'page-overlay', hidden: true, role: 'region', 'aria-label': 'Inspiration' });
 

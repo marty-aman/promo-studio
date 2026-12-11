@@ -126,6 +126,11 @@ export function button(label, onClick, { iconName, variant = '', title, disabled
   );
 }
 
+/** A small button that shows only its icon; the words stay in the button for screen readers and as its tooltip. */
+export function iconLabelButton(iconName, label, onClick, title) {
+  return button(label, onClick, { iconName, variant: 'sm ghost icon-only', title: title || label });
+}
+
 export function iconButton(iconName, title, onClick, variant = '') {
   return h('button', { type: 'button', class: `icon-btn ${variant}`.trim(), title, 'aria-label': title, onclick: onClick }, icon(iconName, 18));
 }

@@ -53,6 +53,9 @@ test('who gets a layer: not with a song, not without sound, yes when the sound c
   assert.equal(wantsLinkedAudio(d, { kind: 'video', waveError: 'skipped' }), true);
   d.song = { mediaId: 's' };
   assert.equal(wantsLinkedAudio(d, rec), false);
+  assert.equal(wantsLinkedAudio(d, rec, true, true), true, 'the "also when the edit has a song" setting adds it next to the song');
+  assert.equal(wantsLinkedAudio(d, { kind: 'video', noAudio: true }, true, true), false, 'a silent video still gets none');
+  assert.equal(wantsLinkedAudio(d, rec, false, true), false, 'the main switch still turns it all off');
 });
 
 test('move, reorder, trim and speed: the block follows its clip', () => {
@@ -249,6 +252,7 @@ test('golden: normalizeProject of a project with an audio block is byte-identica
   const np = newProject();
   np.audioTracks.push({ id: 'a', mediaId: 'm', start: 1, in: 0, duration: 2, volume: 0.8, fadeIn: 0, fadeOut: 0.3 });
   np.id = 'fixed';
+  delete np.linkAudioSong; // an old save has no such field
   np.createdAt = 1;
   np.updatedAt = 1;
   const out = JSON.stringify(normalizeProject(JSON.parse(JSON.stringify(np))));
@@ -259,4 +263,11 @@ test('golden: normalizeProject of a project with an audio block is byte-identica
 test('layout of the main track is unchanged by links (they carry no length)', () => {
   const d = linked();
   assert.deepEqual(layoutClips(d.clips).map((l) => [l.start, l.end]), [[0, 5], [5, 9]]);
+});
+
+test('"also when the edit has a song" is on for a new project and absent from an old save', () => {
+  assert.equal(newProject().linkAudioSong, true);
+  const old = normalizeProject({ name: 'old', clips: [] });
+  assert.equal('linkAudioSong' in old, false);
+  assert.equal(normalizeProject({ name: 'x', linkAudioSong: true }).linkAudioSong, true);
 });

@@ -117,7 +117,7 @@ import { searchFreesound, FS_LICENSES, FS_DURATIONS, FS_SORTS, FREESOUND_KEY_URL
 import { isNewProject, applyAutoLength, firstClipSeconds, songSeconds, batchItems, batchLabel } from './projectlength.js';
 import { askProjectLength } from './projectlength-ui.js';
 import { removeSoundtrack } from './songlink.js';
-import { h, icon, button, iconButton, toast, download, pickFiles, field, section, fold, setFold, keyBox, Binder, onDateCommit } from './dom.js';
+import { h, icon, button, iconButton, iconLabelButton, toast, download, pickFiles, field, section, fold, setFold, keyBox, Binder, onDateCommit } from './dom.js';
 
 const fontOptions = () => [
   ...FONTS.map((f) => [f.id, f.label]),
@@ -648,7 +648,7 @@ export function createPanels({ store, engine, ui }) {
               h('span', { class: 'song-files-name', title: m.name }, m.note || m.name, m.duration ? h('span', { class: 'muted tiny' }, ` ${len(m.duration)}`) : null),
               m.note === 'Music video' && ui.openSongPart ? button('Make a video', () => ui.openSongPart({ songId: s.id, picture: 'video' }), { iconName: 'scissors', variant: 'sm primary', title: 'Pick the part of the song (entire song, a section, several sections or a range): the music video is cut in sync with it' }) : null,
               button('Add', () => send(m.id, 'layer'), { iconName: 'plus', variant: 'sm primary', title: 'Add the whole video as a new layer at the playhead, on top' }),
-              button('Add to main track', () => send(m.id, 'clip'), { variant: 'sm ghost', title: 'Add to the end of the main video track' }),
+              iconLabelButton('film', 'Add to main track', () => send(m.id, 'clip'), 'Add to the end of the main video track'),
               iconButton('layers', 'Picture-in-picture at the playhead', () => send(m.id, 'overlay'), 'ghost'),
             ),
           ),
@@ -661,7 +661,7 @@ export function createPanels({ store, engine, ui }) {
               m.thumb ? h('img', { src: m.thumb, alt: '' }) : h('span', { class: 'song-files-noimg' }),
               h('span', { class: 'song-files-name', title: m.name }, m.label, m.pairs ? h('span', { class: 'muted tiny' }, ` ${m.pairs} sync pair${m.pairs === 1 ? '' : 's'}`) : null),
               button('Add', () => send(m.id, 'playthrough-layer'), { iconName: 'plus', variant: 'sm primary', title: 'Add as a new layer at the playhead, lined up with the song by its sync pairs (its sound stays off)' }),
-              button('Add to main track', () => send(m.id, 'playthrough'), { variant: 'sm ghost', title: 'Add to the end of the main video track, lined up with the song by its sync pairs (its sound stays off)' }),
+              iconLabelButton('film', 'Add to main track', () => send(m.id, 'playthrough'), 'Add to the end of the main video track, lined up with the song by its sync pairs (its sound stays off)'),
               iconButton('layers', 'Picture-in-picture at the playhead, lined up with the song', () => send(m.id, 'playthrough-pip'), 'ghost'),
             ),
           ]),
@@ -1653,9 +1653,10 @@ export function createPanels({ store, engine, ui }) {
     const weakBox = items.some((m) => m.kind === 'video') ? weakToggle() : null;
     for (const rec of items) {
       const acts = [];
-      if (rec.kind === 'video') acts.push(button('Add', () => actions.addVideoLayer(rec), { iconName: 'plus', variant: 'sm primary', title: 'Add as a new video layer at the playhead, on top' }), button('Add to main track', () => actions.addClip(rec), { variant: 'sm ghost', title: 'Add to the end of the main video track' }));
+      if (rec.kind === 'video') acts.push(button('Add', () => actions.addVideoLayer(rec), { iconName: 'plus', variant: 'sm primary', title: 'Add as a new video layer at the playhead, on top' }), iconLabelButton('film', 'Add to main track', () => actions.addClip(rec), 'Add to the end of the main video track'));
       else if (rec.kind === 'image') acts.push(button('Add to video', () => actions.addClip(rec), { iconName: 'plus', variant: 'sm' }));
-      if (rec.kind === 'audio' || rec.kind === 'video') acts.push(button('Use as song', () => actions.useSong(rec), { iconName: 'music', variant: 'sm' }));
+      if (rec.kind === 'video') acts.push(iconLabelButton('music', 'Use as song', () => actions.useSong(rec)));
+      else if (rec.kind === 'audio') acts.push(button('Use as song', () => actions.useSong(rec), { iconName: 'music', variant: 'sm' }));
       if (rec.kind === 'audio') acts.push(button('Add audio track', () => actions.addAudioTrack(rec), { iconName: 'plus', variant: 'sm' }));
       if (rec.kind === 'image') {
         acts.push(button('Cover art', () => actions.useCover(rec), { iconName: 'disc', variant: 'sm' }));
@@ -2442,7 +2443,7 @@ export function createPanels({ store, engine, ui }) {
         tempoControl(b, { store, engine, ui }, projectTarget(), { title: 'Project tempo' }),
       ),
       section('Extra audio', h('p', { class: 'muted small' }, 'Voice-over, a riser or sound effects. Each gets its own track; it starts at the playhead.'), tracks, button('Add audio file', addAudio, { iconName: 'plus' })),
-      section('Video clip sound', h('p', { class: 'muted small' }, 'Clips are muted by default so your song is clean. Select a clip on the timeline to turn its own sound up.'), linkAudioToggle()),
+      section('Video clip sound', h('p', { class: 'muted small' }, 'Clips are muted by default so your song is clean. Select a clip on the timeline to turn its own sound up.'), linkAudioToggle(store)),
     );
   }
 
