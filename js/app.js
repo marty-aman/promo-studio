@@ -29,6 +29,7 @@ import { projectStore } from './projectstore.js';
 import { configureRelink, refreshRelink, relinkButton, openRelink, missingFor } from './relink.js';
 import { Engine, exportVideo } from './engine.js';
 import { createTimeline } from './timeline.js';
+import { initResizeAreas } from './resize-areas.js';
 import { setExportSide } from './panel-exportrange.js';
 import { songSectionRanges } from './panel-multirange.js';
 import { SLIDER_STEPS, zoomToSlider, sliderToZoom, anchorScroll } from './tlzoom.js';
@@ -572,6 +573,7 @@ snapBtn.classList.add('on');
 snapBtn.setAttribute('aria-pressed', 'true');
 
 const timeline = createTimeline({ root: timelineRoot, store, engine, ui });
+initResizeAreas({ store }); // drag handles on the timeline, the side panes and the long lists (resize-areas.js)
 const panels = createPanels({ store, engine, ui });
 const postcheck = createPostCheck({ store, engine, ui });
 postSlot.replaceWith(postcheck.el);
