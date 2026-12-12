@@ -80,7 +80,7 @@ test('beat snapping and the property list', () => {
   assert.equal(snapToBeat(0.97, [10, 11, 12], 10, 0.08), 1);
   assert.equal(snapToBeat(0.8, [10, 11, 12], 10, 0.08), 0.8);
   assert.equal(snapToBeat(0.8, [], 10), 0.8);
-  for (const kind of ['clip', 'text', 'lyric', 'layer', 'viz']) assert.ok(KF_PROPS[kind].every((p) => p.length === 7 && p[2] < p[3]), kind);
+  for (const kind of ['clip', 'text', 'lyric', 'layer', 'viz']) assert.ok(KF_PROPS[kind].every((p) => (p[7] === 'color' ? p.length === 8 : p.length === 7 && p[2] < p[3])), kind);
 });
 
 test('targets: where each kind of item starts, and its keyframe signature', () => {
@@ -98,4 +98,54 @@ test('targets: where each kind of item starts, and its keyframe signature', () =
   assert.equal(kfTarget(p, { type: 'song' }), null);
   setKey(p.clips[1], 'zoom', 1, 2);
   assert.equal(kfSignature(p.clips[1]), 'zoom@1:smooth');
+});
+
+// ---- colour keyframes (kc1)
+import { blendColor, isColor } from '../js/keyframes.js';
+import { splitKeysAt } from '../js/studioedit.js';
+
+test('colours: blend in linear light, hold before/after, hold ease jumps, alpha blends', () => {
+  assert.equal(blendColor('#000000', '#ffffff', 0), '#000000');
+  assert.equal(blendColor('#000000', '#ffffff', 1), '#ffffff');
+  assert.equal(blendColor('#000000', '#ffffff', 0.5), '#bcbcbc'); // linear light, not 7f7f7f
+  assert.equal(blendColor('#ff0000', '#ff0000', 0.3), '#ff0000');
+  assert.equal(blendColor('#ff000000', '#ff0000ff', 0.5), '#ff000080');
+  assert.equal(blendColor('#ff0000', '#00ff0080', 1), '#00ff0080');
+  const ks = [{ t: 1, v: '#ff0000', e: 'linear' }, { t: 3, v: '#0000ff' }];
+  assert.equal(valueAt(ks, 0), '#ff0000');
+  assert.equal(valueAt(ks, 9), '#0000ff');
+  assert.equal(valueAt(ks, 2), blendColor('#ff0000', '#0000ff', 0.5));
+  assert.equal(valueAt([{ t: 0, v: '#ff0000', e: 'hold' }, { t: 1, v: '#00ff00' }], 0.9), '#ff0000');
+  assert.ok(isColor('#abcdef') && !isColor('red') && !isColor(5));
+  assert.equal(valueAt([{ t: 0, v: '#ff0000' }, { t: 1, v: 'bogus' }], 0.5), '#ff0000'); // a junk value is ignored
+});
+
+test('colours: stored in item.keys, animate() sets text and nested lyric style colours, old items untouched', () => {
+  const tx = { id: 't', color: '#ffffff', outline: '#000000', start: 0, end: 4 };
+  setKey(tx, 'color', 0, '#ff0000', 'linear');
+  setKey(tx, 'color', 2, '#0000ff');
+  assert.deepEqual(tx.keys.color.map((k) => k.v), ['#ff0000', '#0000ff']);
+  const a = animate(tx, 1);
+  assert.equal(a.color, blendColor('#ff0000', '#0000ff', 0.5));
+  assert.equal(a.outline, '#000000');
+  assert.equal(tx.color, '#ffffff'); // the stored item is not changed
+  const plain = { id: 'p', color: '#fff' };
+  assert.equal(animate(plain, 1), plain);
+  const ly = { id: 'l', text: 'x', start: 0, end: 2 };
+  setKey(ly, 'style.color', 0, '#ffffff');
+  setKey(ly, 'style.color', 1, '#000000');
+  assert.equal(animate(ly, 0).style.color, '#ffffff');
+  assert.equal(animate(ly, 5).style.color, '#000000');
+  assert.deepEqual(JSON.parse(JSON.stringify(tx)).keys, tx.keys); // save/load, copy
+  // removing the last keyframe keeps the colour it had there
+  const t2 = { color: '#fff', keys: { color: [{ t: 0, v: '#123456', e: 'smooth' }] } };
+  removeKey(t2, 'color', 0);
+  assert.equal(t2.color, '#123456');
+  assert.equal(t2.keys, undefined);
+  // split keeps a colour keyframe on both sides
+  const [first, second] = splitKeysAt({ color: [{ t: 0, v: '#000000', e: 'linear' }, { t: 2, v: '#ffffff' }] }, 1);
+  assert.equal(first.color[first.color.length - 1].v, blendColor('#000000', '#ffffff', 0.5));
+  assert.equal(second.color[0].v, first.color[first.color.length - 1].v);
+  for (const k of ['color', 'outline', 'boxColor']) assert.ok(KF_PROPS.text.some((p) => p[0] === k && p[7] === 'color'));
+  for (const k of ['color', 'highlight', 'outline', 'boxColor']) assert.ok(KF_PROPS.lyric.some((p) => p[0] === `style.${k}`));
 });
