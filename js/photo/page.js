@@ -3,6 +3,7 @@
 // where you click to select, drag to move, pull the handles to resize and the top knob to rotate.
 // Right: the selected layer's settings (adjustments, mask, shadow…) and the layer stack.
 import { h, icon, button, iconButton, toast, download, pickFiles, keyBox, tablistKeys } from '../dom.js';
+import { keepView } from '../scrollkeep.js';
 import { createStore, loadSettings, saveSettings, FONTS } from '../state.js';
 import { PROVIDERS, searchStockPhotos, downloadStock } from '../stock.js';
 import { driveButton } from '../gdrive.js';
@@ -1380,9 +1381,7 @@ export function createPhotoStudio({ root, studio }) {
     const a = document.activeElement;
     const k = a && right.contains(a) && a.dataset ? a.dataset.k : null;
     const selr = k && 'selectionStart' in a && a.type !== 'range' && a.type !== 'color' && a.type !== 'number' ? [a.selectionStart, a.selectionEnd] : null;
-    const scroll = right.scrollTop;
-    right.replaceChildren(paneX('photo', 'right'), h('div', { class: 'ph-props' }, ...(L ? layerProps(L) : docProps())), layersList());
-    right.scrollTop = scroll;
+    keepView(right, () => right.replaceChildren(paneX('photo', 'right'), h('div', { class: 'ph-props' }, ...(L ? layerProps(L) : docProps())), layersList()));
     if (k) {
       const el = right.querySelector(`[data-k="${CSS.escape(k)}"]`);
       if (el) {

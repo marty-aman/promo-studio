@@ -2,6 +2,7 @@
 // browser and backed up to a file. The video studio stays as it was; "Make a promo" hands a song over.
 import { h, icon, button, iconButton, toast, download, pickFiles, onDateCommit } from '../dom.js';
 import { askText } from '../asktext.js';
+import { keepView } from '../scrollkeep.js';
 import { createStore } from '../state.js';
 import { openDriveSetup } from '../gdrive.js';
 import { todayISO } from './model.js';
@@ -391,10 +392,11 @@ export function createManager({ root, studio }) {
     const a = document.activeElement;
     const k = a && main.contains(a) && a.dataset ? a.dataset.k : null;
     const sel = k && 'selectionStart' in a ? [a.selectionStart, a.selectionEnd] : null;
-    const top = main.scrollTop;
     const page = MANAGER_PAGES.find((p) => p.id === view.page) || MANAGER_PAGES[0];
-    main.replaceChildren(page.build(ctx));
-    main.scrollTop = scrollTop ? 0 : top;
+    if (scrollTop) {
+      main.replaceChildren(page.build(ctx));
+      main.scrollTop = 0;
+    } else keepView(main, () => main.replaceChildren(page.build(ctx))); // the control you used stays where it was
     if (k) {
       const el = main.querySelector(`[data-k="${CSS.escape(k)}"]`);
       if (el) {
