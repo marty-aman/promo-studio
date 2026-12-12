@@ -14,6 +14,7 @@ import {
 } from './core.js';
 import { FILTER_PRESETS, PLATFORMS, isVisible, overlayClipAt } from './state.js';
 import { onOnly } from './itemoff.js';
+import { wordsWithBreaks, alignOf, lineHeightOf } from './textlines.js';
 import { hasRangeToken, resolveRangeTokens, previewRangeCtx } from './rangetoken.js';
 import { enabledRanges, rangeName } from './multirange.js';
 import { drawPlatformOverlay, overlaySupported } from './overlays.js';
@@ -141,10 +142,11 @@ function layoutWords(ctx, text, maxW) {
   const space = ctx.measureText(' ').width;
   const lines = [];
   let cur = { words: [], width: 0 };
-  for (const word of String(text).split(/\s+/).filter(Boolean)) {
+  const { words, brk } = wordsWithBreaks(text);
+  for (const [i, word] of words.entries()) {
     const w = ctx.measureText(word).width;
     const add = cur.words.length ? space + w : w;
-    if (cur.words.length && cur.width + add > maxW) {
+    if (cur.words.length && (brk.has(i) || cur.width + add > maxW)) {
       lines.push(cur);
       cur = { words: [], width: 0 };
       cur.words.push({ text: word, w });
@@ -193,12 +195,13 @@ function layoutWordsEmph(ctx, text, maxW, kOf) {
   const space = ctx.measureText(' ').width;
   const lines = [];
   let cur = { words: [], width: 0 };
-  String(text).split(/\s+/).filter(Boolean).forEach((word, i) => {
+  const { words, brk } = wordsWithBreaks(text);
+  words.forEach((word, i) => {
     const base = ctx.measureText(word).width;
     const k = kOf(i);
     const w = k !== 1 ? base * k : base;
     const add = cur.words.length ? space + w : w;
-    if (cur.words.length && cur.width + add > maxW) {
+    if (cur.words.length && (brk.has(i) || cur.width + add > maxW)) {
       lines.push(cur);
       cur = { words: [], width: 0 };
       cur.words.push({ text: word, w, base });
@@ -255,12 +258,13 @@ function layoutPaper(ctx, text, maxW, px, mixed, family) {
   const space = px * 0.1;
   const lines = [];
   let cur = { words: [], width: 0 };
-  String(text).split(/\s+/).filter(Boolean).forEach((word, i) => {
+  const { words, brk } = wordsWithBreaks(text);
+  words.forEach((word, i) => {
     const font = mixed ? paperFont(paperSeed(word, i)) : family;
     ctx.font = fontStr(px, font);
     const w = ctx.measureText(word).width + padX * 2;
     const add = cur.words.length ? space + w : w;
-    if (cur.words.length && cur.width + add > maxW) {
+    if (cur.words.length && (brk.has(i) || cur.width + add > maxW)) {
       lines.push(cur);
       cur = { words: [], width: 0 };
       cur.words.push({ text: word, w, base: w, font });
@@ -354,7 +358,9 @@ function drawAnimatedText(ctx, text, cx, cy, style, life, dur, beat = 0) {
       ? layoutWordsEmph(ctx, t, style.maxW, (i) => (emph && emph.set.has(i) ? emph.size : 1) * boost(i))
       : layoutWords(ctx, t, style.maxW);
   let { lines, space } = laid;
-  const lh = px * (paper ? 1.3 : 1.12);
+  // text layers (blockAlign): left/right line up inside the block's own width, so the block stays centred on its point
+  const alignW = () => (style.blockAlign ? Math.max(0, ...lines.map((ln) => ln.width)) : style.maxW);
+  const lh = px * (paper ? 1.3 : style.lineHeight || 1.12);
   const totalH = lines.length * lh;
 
   const anim = style.animation || 'none';
@@ -453,7 +459,8 @@ function drawAnimatedText(ctx, text, cx, cy, style, life, dur, beat = 0) {
     let x0 = Infinity;
     let x1 = -Infinity;
     for (const ln of lines) {
-      const lx = style.align === 'left' ? -style.maxW / 2 : style.align === 'right' ? style.maxW / 2 - ln.width : -ln.width / 2;
+      const aw = alignW();
+      const lx = style.align === 'left' ? -aw / 2 : style.align === 'right' ? aw / 2 - ln.width : -ln.width / 2;
       x0 = Math.min(x0, lx);
       x1 = Math.max(x1, lx + ln.width);
     }
@@ -487,7 +494,8 @@ function drawAnimatedText(ctx, text, cx, cy, style, life, dur, beat = 0) {
   let lettersSoFar = 0;
   lines.forEach((line, li) => {
     const y = -totalH / 2 + lh * (li + 0.5);
-    let x = style.align === 'left' ? -style.maxW / 2 : style.align === 'right' ? style.maxW / 2 - line.width : -line.width / 2;
+    const aw = alignW();
+    let x = style.align === 'left' ? -aw / 2 : style.align === 'right' ? aw / 2 - line.width : -line.width / 2;
     if (style.box) {
       const padX = px * 0.28;
       const padY = px * 0.08;
@@ -1401,7 +1409,9 @@ function drawTexts(ctx, W, H, texts, t, beat = 0, releaseDate = '', project = nu
         box: tx.box,
         boxColor: tx.boxColor,
         boxOpacity: tx.boxOpacity,
-        align: 'center',
+        align: alignOf(tx.align),
+        blockAlign: true,
+        lineHeight: lineHeightOf(tx.lineHeight),
         uppercase: false,
         maxW: W * 0.88,
         animation: tx.animation,

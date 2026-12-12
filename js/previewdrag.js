@@ -6,6 +6,7 @@
 import { layoutClips, activeLyric, timelineToSong, clamp } from './core.js';
 import { isVisible, findClip, overlayClipAt } from './state.js';
 import { onOnly } from './itemoff.js';
+import { lineHeightOf } from './textlines.js';
 import { animate, isKeyed, setKey, propInfo, KEY_EPS } from './keyframes.js';
 import { lineStyle } from './linestyle.js';
 import { kfTarget } from './panel-kf.js';
@@ -13,17 +14,19 @@ import { kfTarget } from './panel-kf.js';
 /** A rough text measurer for tests and as a fallback: about half the font size per character. */
 export const roughMeasure = (text, font, px) => String(text).length * px * 0.5;
 
-function textBox(text, size, maxWFrac, cx, cy, W, H, measure, font) {
+function textBox(text, size, maxWFrac, cx, cy, W, H, measure, font, lineHeight = 1.12) {
   const px = (W * size) / 100;
   const maxW = W * maxWFrac;
   let w = 0;
   let lines = 0;
-  for (const part of [String(text || '').replace(/\s+/g, ' ').trim()]) {
+  // each typed row (a line break the user typed) is its own row on screen, then wraps at maxW
+  const rows = String(text || '').split(/\r\n|\r|\n/).map((r) => r.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  for (const part of rows.length ? rows : ['']) {
     const pw = measure(part, font, px);
     lines += Math.max(1, Math.ceil(pw / maxW));
     w = Math.max(w, Math.min(pw, maxW));
   }
-  return { cx, cy, w: (w + px * 0.8) / W, h: (Math.max(1, lines) * px * 1.12 + px * 0.5) / H };
+  return { cx, cy, w: (w + px * 0.8) / W, h: (Math.max(1, lines) * px * lineHeight + px * 0.5) / H };
 }
 
 /**
@@ -54,7 +57,7 @@ export function draggablesAt(p, t, { W = 1080, H = 1920, measure = roughMeasure 
     for (const tx0 of [...(p.texts || [])].reverse()) {
       if (t < tx0.start || t >= tx0.end || tx0.disabled) continue;
       const tx = animate(tx0, t - tx0.start);
-      out.push({ sel: { type: 'text', id: tx0.id }, box: textBox(tx.text, tx.size || 9, 0.88, (tx.x ?? 50) / 100, (tx.y ?? 50) / 100, W, H, measure, tx.font) });
+      out.push({ sel: { type: 'text', id: tx0.id }, box: textBox(tx.text, tx.size || 9, 0.88, (tx.x ?? 50) / 100, (tx.y ?? 50) / 100, W, H, measure, tx.font, lineHeightOf(tx.lineHeight)) });
     }
   }
   const layers = (p.layers || []).filter((l) => l.visible !== false);
