@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ZOOM_MAX, TAIL_SEC, MAX_LENGTH, fitZoom, zoomMin, clampZoom, zoomToSlider, sliderToZoom, anchorScroll, rulerSteps, rulerLabel, showBeats, LABEL_PX, SLIDER_STEPS } from '../js/tlzoom.js';
+import { ZOOM_MAX, MAX_CONTENT_PX, zoomMax, TAIL_SEC, MAX_LENGTH, fitZoom, zoomMin, clampZoom, zoomToSlider, sliderToZoom, anchorScroll, rulerSteps, rulerLabel, showBeats, LABEL_PX, SLIDER_STEPS } from '../js/tlzoom.js';
 
 test('zoomed out fully, a long edit fits the view', () => {
   for (const min of [10, 20, 30, 60]) {
@@ -16,9 +16,10 @@ test('zoomed out fully, a long edit fits the view', () => {
 test('short edits keep the old 10 px/s limit, fit can be closer', () => {
   assert.equal(zoomMin(30, 1000), 10);
   assert.ok(fitZoom(30, 1000) > 10);
-  assert.equal(fitZoom(1, 100000), ZOOM_MAX);
+  assert.equal(fitZoom(1, 1e6), ZOOM_MAX);
   assert.equal(clampZoom(0.001, 1200, 1000), zoomMin(1200, 1000));
-  assert.equal(clampZoom(999, 1200, 1000), ZOOM_MAX);
+  assert.equal(clampZoom(1e9, 1200, 1000), zoomMax(1200));
+  assert.equal(clampZoom(999, 1200, 1000), 999);
   assert.ok(MAX_LENGTH >= 30 * 60);
 });
 
@@ -60,4 +61,23 @@ test('beat marks hide when they would smear together', () => {
   assert.equal(showBeats(beats, 40), true);
   assert.equal(showBeats(beats, 2), false);
   assert.equal(showBeats([], 40), false);
+});
+
+test('zoom in reaches about 2 samples a pixel, and a long edit stops where its timeline is still a legal box', () => {
+  assert.ok(ZOOM_MAX >= 8000, 'well past the old 300');
+  assert.equal(zoomMax(120), ZOOM_MAX);
+  assert.ok((3600 + TAIL_SEC) * zoomMax(3600) <= MAX_CONTENT_PX);
+  assert.ok(zoomMax(3600) > 300, 'an hour-long edit still zooms past the old limit');
+  assert.ok(zoomMax(3600) > zoomMin(3600, 1440));
+});
+
+test('ruler stays readable and exact down to milliseconds', () => {
+  for (const pps of [300, 1000, 5000, 20000]) {
+    const { label, minor } = rulerSteps(pps);
+    assert.ok(label * pps >= LABEL_PX && label * pps < LABEL_PX * 3, `pps ${pps}: label ${label}`);
+    assert.ok(minor === 0 || minor < label);
+  }
+  assert.equal(rulerLabel(1.234, 0.001), '0:01.234');
+  assert.equal(rulerLabel(61.25, 0.01), '1:01.25');
+  assert.equal(rulerLabel(1.5, 0.5), '0:01.5');
 });

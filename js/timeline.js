@@ -2,7 +2,7 @@
 import { layoutClips, songToTimeline, timelineToSong, snap, clamp, formatTime, maxClipDuration, ctaText, hasSongParts } from './core.js';
 import { media, videoWaveform } from './media.js';
 import { waveLabel } from './wavestate.js';
-import { createWaveDetail, decodeMono, levelFor } from './wavedetail.js';
+import { createWaveDetail, decodeMono, useDetail } from './wavedetail.js';
 import { splitSound, soundLayerGaps, addSoundLayers } from './panel-linkedaudio.js';
 import { linkedGroups, linkedRowVis, syncLinked, isSynced, blockOf, findLinkedClip } from './linkedaudio.js';
 import { toggleDesync, SYNCED_HINT, takeReveal } from './panel-linkedaudio.js';
@@ -17,7 +17,7 @@ import { markTimed } from './manager/lyrictiming.js';
 import { qualityMarks } from './panel-quality.js';
 import { hookBands } from './panel-hook.js';
 import { pinchZoom, pinchScroll, edgeZone } from './mobilelogic.js';
-import { ZOOM_MAX, TAIL_SEC, MAX_LENGTH, zoomMin, fitZoom, rulerSteps, rulerLabel, showBeats, LABEL_MIN_PX, THUMB_MIN_PX, WAVE_MAX_PX } from './tlzoom.js';
+import { zoomMax, TAIL_SEC, MAX_LENGTH, zoomMin, fitZoom, rulerSteps, rulerLabel, showBeats, LABEL_MIN_PX, THUMB_MIN_PX, WAVE_MAX_PX } from './tlzoom.js';
 import { looksById } from './lookcolors.js';
 import { LOOK_THEMES, themeState } from './lookthemes.js';
 import { applyTheme as applyLookTheme, applySharedTheme } from './lookapply.js';
@@ -128,12 +128,17 @@ export function createTimeline({ root, store, engine, ui }) {
 
   // Only blocks near the visible part are drawn (a 30 minute edit has hundreds), the rest are skipped: block() returns
   // null for them. The selected, multi-selected and dragged blocks are always drawn. A scroll past the margin redraws.
-  let win = { l: -Infinity, r: Infinity, at: 0 };
+  let win = { l: -Infinity, r: Infinity, at: 0, cw: 0, pad: 0, thr: 960 };
   const WIN_MIN_PX = 1600;
+  const WAVE_SLICE_PX = 6144; // widest piece of a long waveform drawn at once (at least twice the view)
+  const SLICE_STEP = 512; // slices start and end on multiples of this, so a small scroll or zoom redraw finds its canvas cached
   function setWindow() {
-    const w = Math.max(scroller.clientWidth, WIN_MIN_PX);
+    const cw = scroller.clientWidth;
+    const w = Math.max(cw, WIN_MIN_PX);
     const l = scroller.scrollLeft;
-    win = { l: l - w, r: l + 2 * w, at: l, w };
+    // a waveform slice reaches pad px each side of the view; a scroll of thr px redraws (thr < pad, so the view is always covered)
+    const pad = (Math.max(WAVE_SLICE_PX, 2 * cw) - cw) / 2;
+    win = { l: l - w, r: l + 2 * w, at: l, w, cw, pad, thr: Math.min(0.6 * w, 0.5 * pad) };
   }
   const culled = (left, width) => left + width < win.l || left > win.r;
 
@@ -179,7 +184,6 @@ export function createTimeline({ root, store, engine, ui }) {
   // Zoomed in, the overview (50 pairs a second) is too coarse: finer levels come from wavedetail.js, for what is on
   // screen. A block wider than WAVE_MAX_PX is then drawn as a slice around the view, not stretched.
   const detail = createWaveDetail({ getBlob: (id) => media.blob(id), decode: decodeMono });
-  const WAVE_SLICE_PX = 6144;
   let detailRedraw = 0;
   const detailReady = () => {
     cancelAnimationFrame(detailRedraw);
@@ -189,22 +193,23 @@ export function createTimeline({ root, store, engine, ui }) {
     height = Math.max(4, height + rowDelta);
     const cssW = Math.max(1, Math.round(width));
     const span = toSec - fromSec;
-    const want = rec && rec.peaks && span > 0 ? levelFor(cssW / span) : 0;
+    const zoomed = !!(rec && rec.peaks && span > 0 && useDetail(cssW / span));
     // the block's slice of the screen: the whole block unless it is too wide to draw at once
     let x0 = 0;
     let x1 = cssW;
-    if (want > 0 && cssW > WAVE_MAX_PX) {
-      x0 = Math.max(0, Math.min(win.l - left, cssW - WAVE_SLICE_PX));
-      x1 = Math.min(cssW, Math.max(win.r - left, x0 + 1), x0 + WAVE_SLICE_PX);
-      x0 = Math.floor(x0);
-      x1 = Math.ceil(x1);
-      if (x1 <= x0) x1 = Math.min(cssW, x0 + 1);
+    if (zoomed && cssW > WAVE_MAX_PX) {
+      const sliceMax = Math.max(WAVE_SLICE_PX, 2 * win.cw);
+      const from = Math.max(0, win.at - win.pad - left);
+      const to = Math.min(cssW, win.at + win.cw + win.pad - left);
+      x0 = Math.floor(from / SLICE_STEP) * SLICE_STEP;
+      x1 = Math.min(cssW, Math.max(Math.ceil(to / SLICE_STEP) * SLICE_STEP, x0 + 1), x0 + sliceMax);
+      if (x1 <= x0) x0 = Math.max(0, x1 - 1);
     }
     const sliced = x1 - x0 < cssW;
-    const tx = (x) => fromSec + (span * x) / cssW;
-    // finer peaks when they are ready; otherwise the overview now, and a redraw once the file is read
-    const fine = want > 0 ? detail.get(rec, want, tx(x0), tx(x1), detailReady) : null;
-    const lvl = fine ? want : 0;
+    const tx = (x) => fromSec + (span * x) / cssW; // x is a column of the whole block, so every slice draws a column the same way
+    // exact samples when the file is read; the overview meanwhile (never a blank), and a redraw once the file is read
+    const fine = zoomed ? detail.get(rec, detailReady) : null;
+    const lvl = fine ? 1 : 0;
     const key = rec && rec.peaks ? `${rec.id}|${rec.peaks.length}|${fromSec.toFixed(3)}|${toSec.toFixed(3)}|${cssW}|${height}|${color}${lvl || sliced ? `|${lvl}|${x0}|${x1}` : ''}` : null;
     const hit = key && (waveUsed.get(key) ? null : waveCache.get(key));
     if (hit) {
@@ -227,11 +232,11 @@ export function createTimeline({ root, store, engine, ui }) {
     g.fillStyle = color;
     const per = rec.peaksPerSec;
     const bins = rec.peaks.length / 2;
-    const tStart = sliced ? tx(x0) : fromSec;
-    const tSpan = sliced ? tx(x1) - tx(x0) : span;
+    // canvas column x is block column x0 + x * colW (a stretched canvas has fewer columns than the block)
+    const colW = sliced ? 1 : cssW / w;
     for (let x = 0; x < w; x++) {
-      const t0 = tStart + (tSpan * x) / w;
-      const t1 = tStart + (tSpan * (x + 1)) / w;
+      const t0 = tx(x0 + x * colW);
+      const t1 = tx(x0 + (x + 1) * colW);
       let lo = 0;
       let hi = 0;
       if (fine) [lo, hi] = fine.range(t0, t1);
@@ -351,7 +356,7 @@ export function createTimeline({ root, store, engine, ui }) {
     const { min } = zoomRange();
     if (ui.pxPerSec < min) ui.pxPerSec = min; // the edit got shorter: zoomed-out-fully now means it fits again
     const s = pps();
-    if (ui.zoomShown) ui.zoomShown(s, min, ZOOM_MAX);
+    if (ui.zoomShown) ui.zoomShown(s, min, zoomRange().max);
     waveCache = waveUsed;
     waveUsed = new Map();
     const width = Math.max(scroller.clientWidth, (total + TAIL_SEC) * s);
@@ -414,12 +419,11 @@ export function createTimeline({ root, store, engine, ui }) {
     // ruler: labelled ticks at least LABEL_PX apart (0.5 s up to 1 h), minor ticks between when there is room
     const ruler = h('div', { class: 'tl-ruler', dataset: { track: 'ruler' } });
     const { label: lStep, minor: minor0 } = rulerSteps(s);
-    // shortcut: a long edit zoomed right in drops the minor ticks to keep the ruler under ~4000 nodes
-    const minor = minor0 && (total + TAIL_SEC) / minor0 <= 4000 ? minor0 : 0;
+    const minor = minor0; // only the ticks near the view are made (the loop below starts at win.l), so zoomed right in is cheap too
     const tick = minor || lStep;
     const per = Math.round(lStep / tick);
     for (let i = Math.max(0, Math.floor(win.l / s / tick)); i * tick <= total + TAIL_SEC && i * tick * s <= win.r; i++) {
-      const t = +(i * tick).toFixed(3);
+      const t = +(i * tick).toFixed(6);
       const major = i % per === 0;
       ruler.append(h('div', { class: `tick${major ? ' major' : ''}`, style: { left: `${t * s}px` } }, major ? h('span', {}, rulerLabel(t, lStep)) : null));
     }
@@ -939,7 +943,7 @@ export function createTimeline({ root, store, engine, ui }) {
   }
   function moveGesture() {
     const f = fingers();
-    ui.setZoom(pinchZoom(gesture.pps0, gesture.dist0, f.dist, zoomRange().min, ZOOM_MAX), f.cx);
+    ui.setZoom(pinchZoom(gesture.pps0, gesture.dist0, f.dist, zoomRange().min, zoomRange().max), f.cx);
     scroller.scrollLeft = pinchScroll(gesture.tc, ui.pxPerSec, f.cx - scroller.getBoundingClientRect().left);
     scroller.scrollTop = gesture.st0 - (f.cy - gesture.cy0);
   }
@@ -1485,14 +1489,14 @@ export function createTimeline({ root, store, engine, ui }) {
     heads.scrollTop = scroller.scrollTop;
     // scrolled far enough that the drawn blocks no longer cover the view with room to spare: draw the ones now near.
     // Done in the scroll event itself (before the next paint) so there is never a frame with a gap.
-    if ((!drag || drag.op === 'pan') && Math.abs(scroller.scrollLeft - win.at) > 0.6 * (win.w || WIN_MIN_PX)) render();
+    if ((!drag || drag.op === 'pan') && Math.abs(scroller.scrollLeft - win.at) > win.thr) render();
   });
 
   /** Zoom limits in px per second for this edit in this window: zoomed out fully, the whole edit fits. */
   function zoomRange() {
     const d = store.get().duration;
     const w = scroller.clientWidth;
-    return { min: zoomMin(d, w), max: ZOOM_MAX, fit: fitZoom(d, w) };
+    return { min: zoomMin(d, w), max: zoomMax(d), fit: fitZoom(d, w) };
   }
   /**
    * Where a zoom should stay put: the moment under `clientX` (mouse or pinch), else the playhead while it is in
