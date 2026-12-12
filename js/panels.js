@@ -26,6 +26,7 @@ import {
   clamp,
   releaseISO,
 } from './core.js';
+import { alignOf, lineHeightOf } from './textlines.js';
 import { FONTS, PLATFORMS, FILTER_PRESETS, newText, defaultLyricStyle, loadSettings, saveSettings, loadTemplates, saveTemplates, findClip, findLayer, LAYER_TYPES } from './state.js';
 import { buildLayersPanel, makeLayer, clipLayer, TAB_ACCEPT, midiDrumDefaults } from './panel-layers.js';
 import { MIDI_ACCEPT } from './midi.js';
@@ -3664,7 +3665,7 @@ export function createPanels({ store, engine, ui }) {
         if (x) fn(x, v);
       };
       const get = () => store.get().texts.find((x) => x.id === sel.id) || {};
-      const textField = b.text('Text', () => get().text, T((x, v) => (x.text = v)), { multiline: true, rows: 2 });
+      const textField = b.text('Text', () => get().text, T((x, v) => (x.text = v)), { multiline: true, rows: 3, placeholder: 'Press Enter for a new line' });
       return h(
         'div',
         {},
@@ -3673,6 +3674,10 @@ export function createPanels({ store, engine, ui }) {
         rangeTokenHint(textField),
         h('div', { class: 'grid2' }, b.number('Start (s)', () => get().start, T((x, v) => ((x.start = v), x.end <= v && (x.end = v + 0.5))), { min: 0, step: 0.05 }), b.number('End (s)', () => get().end, T((x, v) => (x.end = Math.max(x.start + 0.1, v))), { min: 0, step: 0.05 })),
         fontField(b, 'Font', () => get().font, T((x, v) => (x.font = v))),
+        h('div', { class: 'grid2' },
+          b.segmented('Align', () => alignOf(get().align), T((x, v) => (x.align = v)), [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']]),
+          b.range('Line spacing', () => lineHeightOf(get().lineHeight), T((x, v) => (x.lineHeight = v)), { min: 0.8, max: 2.5, step: 0.02, fmt: (v) => `${v.toFixed(2)}×` }),
+        ),
         b.select('Entrance', () => get().animation, T((x, v) => (x.animation = v)), ANIMATIONS.filter(([k]) => k !== 'karaoke')),
         h('div', { class: 'grid2' },
           b.select('Exit', () => get().outAnimation || '', T((x, v) => (x.outAnimation = v)), TEXT_EXITS),
