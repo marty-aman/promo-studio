@@ -3654,7 +3654,7 @@ export function createPanels({ store, engine, ui }) {
         (p.lyricStyle.display || 'line') === 'line'
           ? section('', lyricFxGroup(b, { store, engine, ui }, { style: lineStyle(p.lyricStyle, l, p.theme), holder: (d) => d.lyrics.find((y) => y.id === sel.id), line: true }))
           : null,
-        kf.animateSection(b, sel, { skip: ['y'], write: { size: (x, v) => (x.style = { ...(x.style || {}), size: v }) }, defs: { x: store.get().lyricStyle.x ?? 50, size: (l.style && l.style.size) || store.get().lyricStyle.size } }),
+        kf.animateSection(b, sel, { skip: ['y'], write: { size: (x, v) => (x.style = { ...(x.style || {}), size: v }) }, defs: { x: store.get().lyricStyle.x ?? 50, size: (l.style && l.style.size) || store.get().lyricStyle.size, ...Object.fromEntries(['color', 'highlight', 'outline', 'boxColor'].map((k) => [`style.${k}`, lineStyle(p.lyricStyle, l, p.theme)[k]])) } }),
       );
     }
     if (sel.type === 'text') {
@@ -3686,10 +3686,12 @@ export function createPanels({ store, engine, ui }) {
         kf.range(b, sel, 'size', { label: 'Size', min: 2 }),
         kf.range(b, sel, 'x', { label: 'Left/right' }),
         kf.range(b, sel, 'y', { label: 'Up/down' }),
-        h('div', { class: 'grid2' }, b.color('Text', () => get().color, T((x, v) => (x.color = v))), b.color('Outline', () => get().outline, T((x, v) => (x.outline = v)))),
+        kf.color(b, sel, 'color', { label: 'Text colour', def: '#ffffff' }),
+        kf.color(b, sel, 'outline', { label: 'Outline colour', def: '#000000' }),
         b.toggle('Background box', () => get().box, T((x, v) => (x.box = v))),
-        h('div', { class: 'grid2' }, b.color('Box', () => get().boxColor, T((x, v) => (x.boxColor = v))), b.range('Box opacity', () => get().boxOpacity, T((x, v) => (x.boxOpacity = v)), { min: 0, max: 1, step: 0.05, fmt: (v) => `${Math.round(v * 100)}%` })),
-        kf.animateSection(b, sel, { skip: ['x', 'y', 'size'] }),
+        kf.color(b, sel, 'boxColor', { label: 'Box colour', def: '#111111' }),
+        kf.range(b, sel, 'boxOpacity', { label: 'Box opacity' }),
+        kf.animateSection(b, sel, { skip: ['x', 'y', 'size', 'color', 'outline', 'boxColor', 'boxOpacity'] }),
         h('div', { class: 'row' }, button('Duplicate', () => store.update((d) => d.texts.push({ ...structuredClone(get()), id: uid('txt'), start: get().end, end: get().end + (get().end - get().start) })), { iconName: 'copy', variant: 'sm' }), iconButton('trash', 'Delete text', () => ui.deleteSelection(), 'ghost danger')),
       );
     }

@@ -4,7 +4,7 @@
 import { h, icon, button, iconButton, section } from './dom.js';
 import { layoutClips, songToTimeline, formatTime, clamp } from './core.js';
 import { findClip } from './state.js';
-import { KF_PROPS, EASES, KEY_EPS, propInfo, isKeyed, keyAt, valueAt, getPath, setPath, setKey, removeKey, clearKeys, allKeys } from './keyframes.js';
+import { KF_PROPS, EASES, isColor, KEY_EPS, propInfo, isKeyed, keyAt, valueAt, getPath, setPath, setKey, removeKey, clearKeys, allKeys } from './keyframes.js';
 
 /**
  * What the selection points at, for keyframing: { kind, id, start (timeline s), dur, item, find(draft) }.
@@ -54,7 +54,7 @@ export function createKeyframeUI({ store, engine }) {
     const step = o.step ?? info[4] ?? 0.01;
     const def = o.def ?? info[5] ?? 0;
     const fmt = o.fmt ?? info[6] ?? ((v) => String(v));
-    const input = h('input', { type: 'range', min, max, step, 'aria-label': label });
+    const input = o.color ? h('input', { type: 'color', 'aria-label': label }) : h('input', { type: 'range', min, max, step, 'aria-label': label });
     const out = h('output', { class: 'val' });
     const dia = h('button', { type: 'button', class: 'kf-dia', 'aria-label': `Keyframe ${label}` }, h('span', { 'aria-hidden': 'true' }));
     const ckey = `kf:${sel.id}:${path}`;
@@ -64,7 +64,7 @@ export function createKeyframeUI({ store, engine }) {
       return isKeyed(tg.item, path) ? valueAt(tg.item.keys[path], t) : getPath(tg.item, path) ?? def;
     };
     input.addEventListener('input', () => {
-      const v = parseFloat(input.value);
+      const v = o.color ? input.value : parseFloat(input.value);
       out.textContent = fmt(v);
       store.update((d) => {
         const tg = kfTarget(d, sel);
@@ -93,8 +93,8 @@ export function createKeyframeUI({ store, engine }) {
       const tg = fresh(sel);
       if (!tg) return;
       const v = valueNow(tg);
-      if (document.activeElement !== input) input.value = v;
-      out.textContent = fmt(+v);
+      if (document.activeElement !== input) input.value = o.color ? String(v).slice(0, 7) : v; // the colour box has no alpha; the keyframe keeps it
+      out.textContent = fmt(o.color ? v : +v);
       const t = now(tg);
       const keyed = isKeyed(tg.item, path);
       const on = keyed && !!keyAt(tg.item, path, clamp(t, 0, tg.dur)) && inside(tg, t);
@@ -154,7 +154,9 @@ export function createKeyframeUI({ store, engine }) {
   function animateSection(b, sel, { skip = [], title = 'Animate (keyframes)', write = {}, defs = {} } = {}) {
     const tg = fresh(sel);
     if (!tg) return null;
-    const props = (KF_PROPS[tg.kind] || []).filter(([path]) => !skip.includes(path));
+    const all = (KF_PROPS[tg.kind] || []).filter(([path]) => !skip.includes(path));
+    const props = all.filter((x) => x[7] !== 'color');
+    const colors = all.filter((x) => x[7] === 'color');
     const keyed = allKeys(tg.item).length;
     const clearAll = () => store.update((d) => {
       const t2 = kfTarget(d, sel);
@@ -167,13 +169,15 @@ export function createKeyframeUI({ store, engine }) {
       title,
       h('p', { class: 'muted tiny' }, icon('sparkle', 12), ' Move the playhead, then press ◆ or change a value: each ◆ is a keyframe, and the value glides between them. Drag the diamonds on the timeline to retime them; right-click one to change how it moves.'),
       ...props.map(([path]) => range(b, sel, path, { write: write[path], def: defs[path] })),
+      ...colors.map(([path]) => range(b, sel, path, { color: true, write: write[path], def: defs[path] })),
       keyed ? h('h4', { class: 'sub' }, `Keyframes · ${keyed}`) : null,
       list(sel),
       keyed ? button('Remove all keyframes', clearAll, { variant: 'sm ghost', title: 'Keeps each property at its value at the playhead' }) : null,
     );
   }
 
-  return { range, list, animateSection };
+  const color = (b, sel, path, o = {}) => range(b, sel, path, { ...o, color: true });
+  return { range, color, list, animateSection };
 }
 
 /** A short signature of an item's keyframes, so panels rebuild when they change. */

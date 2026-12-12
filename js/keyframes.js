@@ -53,6 +53,10 @@ export const KF_PROPS = {
     ['size', 'Size', 1, 25, 0.1, 8, (v) => `${v.toFixed(1)}%`],
     ['rotate', 'Rotate', -180, 180, 1, 0, (v) => `${Math.round(v)}°`],
     ['opacity', 'Opacity', 0, 1, 0.01, 1, (v) => `${Math.round(v * 100)}%`],
+    ['boxOpacity', 'Box opacity', 0, 1, 0.05, 0.9, (v) => `${Math.round(v * 100)}%`],
+    ['color', 'Text colour', 0, 0, 0, '#ffffff', (v) => String(v), 'color'],
+    ['outline', 'Outline colour', 0, 0, 0, '#000000', (v) => String(v), 'color'],
+    ['boxColor', 'Box colour', 0, 0, 0, '#111111', (v) => String(v), 'color'],
   ],
   lyric: [
     ['x', 'Position X', 0, 100, 0.5, 50, (v) => `${Math.round(v)}%`],
@@ -60,6 +64,10 @@ export const KF_PROPS = {
     ['size', 'Size', 1, 25, 0.1, 7, (v) => `${v.toFixed(1)}%`],
     ['rotate', 'Rotate', -180, 180, 1, 0, (v) => `${Math.round(v)}°`],
     ['opacity', 'Opacity', 0, 1, 0.01, 1, (v) => `${Math.round(v * 100)}%`],
+    ['style.color', 'Text colour', 0, 0, 0, '#ffffff', (v) => String(v), 'color'],
+    ['style.highlight', 'Highlight colour', 0, 0, 0, '#ffd400', (v) => String(v), 'color'],
+    ['style.outline', 'Outline colour', 0, 0, 0, '#000000', (v) => String(v), 'color'],
+    ['style.boxColor', 'Box colour', 0, 0, 0, '#000000', (v) => String(v), 'color'],
   ],
   layer: [
     ['x', 'Position X', 0, 100, 0.5, 50, (v) => `${Math.round(v)}%`],
@@ -102,7 +110,25 @@ export function setPath(o, path, v) {
   cur[ks[ks.length - 1]] = v;
 }
 
-const sorted = (keys) => [...(keys || [])].filter((k) => Number.isFinite(k.t) && Number.isFinite(k.v)).sort((a, b) => a.t - b.t);
+// Colours are keyframed as '#rrggbb' or '#rrggbbaa' strings, blended in linear light (so a red to green
+// glide does not dip through a muddy dark middle). A move between a colour and a number holds the first.
+const HEX = /^#([\da-f]{2})([\da-f]{2})([\da-f]{2})([\da-f]{2})?$/i;
+export const isColor = (v) => typeof v === 'string' && HEX.test(v);
+const toLin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const fromLin = (c) => (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055);
+const hex2 = (n) => Math.round(Math.min(255, Math.max(0, n))).toString(16).padStart(2, '0');
+/** The colour a% of the way from a to b (hex strings), RGB blended in linear light, alpha blended straight. */
+export function blendColor(a, b, p) {
+  const A = HEX.exec(a);
+  const B = HEX.exec(b);
+  if (!A || !B) return a;
+  const ch = (i) => fromLin(toLin(parseInt(A[i], 16) / 255) + (toLin(parseInt(B[i], 16) / 255) - toLin(parseInt(A[i], 16) / 255)) * p) * 255;
+  const al = (m) => (m[4] ? parseInt(m[4], 16) : 255);
+  const alpha = al(A) + (al(B) - al(A)) * p;
+  return `#${hex2(ch(1))}${hex2(ch(2))}${hex2(ch(3))}${A[4] || B[4] ? hex2(alpha) : ''}`;
+}
+
+const sorted = (keys) => [...(keys || [])].filter((k) => Number.isFinite(k.t) && (Number.isFinite(k.v) || isColor(k.v))).sort((a, b) => a.t - b.t);
 
 /** The value at time t (seconds from the item's start). */
 export function valueAt(keys, t) {
@@ -116,7 +142,9 @@ export function valueAt(keys, t) {
   const a = ks[i];
   const b = ks[i + 1];
   const p = (t - a.t) / Math.max(1e-9, b.t - a.t);
-  return a.v + (b.v - a.v) * easeFn(a.e)(p);
+  const q = easeFn(a.e)(p);
+  if (typeof a.v === 'string' || typeof b.v === 'string') return isColor(a.v) && isColor(b.v) ? blendColor(a.v, b.v, Math.min(1, Math.max(0, q))) : a.v;
+  return a.v + (b.v - a.v) * q;
 }
 
 export const isKeyed = (item, path) => !!(item && item.keys && item.keys[path] && item.keys[path].length);
