@@ -1,5 +1,7 @@
 // Tiny DOM helpers, icons and store-bound form controls.
 
+import { keepView } from './scrollkeep.js';
+
 export function h(tag, attrs = {}, ...children) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
@@ -256,7 +258,10 @@ export class Binder {
   }
   refresh() {
     const p = this.store.get();
-    for (const r of this.refreshers) r(p);
+    // a hint or label that shows, hides or rewraps above the control in use must not move that control
+    keepView(null, () => {
+      for (const r of this.refreshers) r(p);
+    });
   }
   _reg(fn) {
     this.refreshers.push(fn);

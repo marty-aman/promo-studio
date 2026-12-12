@@ -1,4 +1,5 @@
 // App shell: layout, wiring, keyboard shortcuts and autosave.
+import { keepView } from './scrollkeep.js';
 import { linkNewClip } from './panel-linkedaudio.js';
 import { syncLinked } from './linkedaudio.js';
 import { openSongPart, partSummary, templatePartPicker, templatePartChoice, templatePartPicked } from './panel-songpart.js';
@@ -688,11 +689,6 @@ function inspSignature() {
   return `${s.type}#${s.id}#${exists}#${tg ? kfSignature(tg.item) : ''}#${ui.group.length > 1 ? ui.group.map((g) => isOff(p, g)).join('') : isOff(p, s)}`;
 }
 
-function keepScroll(el, fn) {
-  const top = el.scrollTop;
-  fn();
-  el.scrollTop = top;
-}
 function revealFold(id) {
   const el = leftPanel.querySelector(`[data-fold="${id}"]`);
   if (el) requestAnimationFrame(() => el.scrollIntoView({ block: 'start', behavior: 'smooth' }));
@@ -700,7 +696,7 @@ function revealFold(id) {
 function rebuildLeft() {
   leftBinder = new Binder(store);
   const tab = panels.tabs.find((t) => t.id === ui.tab) || panels.tabs[0];
-  keepScroll(leftPanel, () => leftPanel.replaceChildren(paneX('studio', 'tools'), h('h2', { class: 'panel-title' }, tab.label), tab.build(leftBinder)));
+  keepView(leftPanel, () => leftPanel.replaceChildren(paneX('studio', 'tools'), h('h2', { class: 'panel-title' }, tab.label), tab.build(leftBinder)));
   leftSig = leftSignature();
 }
 /** Above the selection's settings: turn it (or the whole multi-selection) off or on, and what off means for it. */
@@ -729,7 +725,7 @@ function offBar() {
 }
 function rebuildInspector() {
   inspBinder = new Binder(store);
-  keepScroll(inspector, () => inspector.replaceChildren(...[paneX('studio', 'inspector'), offBar(), panels.buildInspector(inspBinder)].filter(Boolean)));
+  keepView(inspector, () => inspector.replaceChildren(...[paneX('studio', 'inspector'), offBar(), panels.buildInspector(inspBinder)].filter(Boolean)));
   inspSig = inspSignature();
 }
 
